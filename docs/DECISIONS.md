@@ -438,3 +438,29 @@ Password reset uses a 3-step flow: (1) Request OTP → (2) Verify OTP → get a 
 
 *Add a new ADR every time a significant design decision is made.*
 *Even "we decided NOT to do X" decisions are worth recording.*
+
+---
+
+## ADR-018 — DTOs as Java Records, Split into request/response Subpackages
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+All Data Transfer Objects (DTOs) are implemented as Java `record` types, organized into two subpackages:
+- `dto/request/` — objects the client sends to the server (e.g., `RegisterRequest`, `LoginRequest`)
+- `dto/response/` — objects the server sends back to the client (e.g., `LoginResponse`)
+
+### Reasoning
+- Java records are **immutable by design** — no setters means the object cannot be accidentally mutated after creation. DTOs only carry data, so immutability is correct.
+- Records auto-generate `constructor`, `equals()`, `hashCode()`, and `toString()` — no Lombok needed.
+- JPA `@Entity` classes are **never exposed directly** in API responses — they contain internal fields like `passwordHash` and database annotations that are not part of the API contract.
+- Splitting into `request/` and `response/` subpackages makes the intent immediately clear.
+
+### Rejected Alternatives
+- **`@Data` Lombok class as DTO:** Rejected — mutable by default; no strong reason to allow mutation of a data-carrying object.
+- **Flat `dto/` package:** Rejected — as the service grows, mixing request and response DTOs in one package becomes confusing.
+
+### Consequences
+- All API inputs and outputs are decoupled from the database model.
+- The service layer is responsible for mapping between entity ↔ DTO.
