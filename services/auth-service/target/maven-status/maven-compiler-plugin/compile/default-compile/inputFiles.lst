@@ -1,4 +1,5 @@
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\AuthApplication.java
+E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\config\SecurityConfig.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\request\ForgotPasswordRequest.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\request\LoginRequest.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\request\RegisterRequest.java
