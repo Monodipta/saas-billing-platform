@@ -464,3 +464,57 @@ All Data Transfer Objects (DTOs) are implemented as Java `record` types, organiz
 ### Consequences
 - All API inputs and outputs are decoupled from the database model.
 - The service layer is responsible for mapping between entity ↔ DTO.
+
+---
+
+## ADR-019 — Spring Security: Custom SecurityFilterChain, Stateless, No Default User
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+Spring Security is configured with a custom `SecurityFilterChain` that:
+1. Disables CSRF protection
+2. Sets session policy to `STATELESS`
+3. Permits all requests to `/api/auth/**` and blocks everything else
+4. Excludes `UserDetailsServiceAutoConfiguration` from Spring Boot autoconfiguration
+
+### Reasoning
+- **CSRF disabled:** CSRF attacks exploit browser session cookies. Since auth-service uses JWTs (stateless tokens, not cookies), CSRF is irrelevant.
+- **STATELESS session:** JWTs carry all user state. The server never creates an HTTP session. This enables horizontal scaling — any instance can handle any request.
+- **`UserDetailsServiceAutoConfiguration` excluded:** Spring Boot's default behavior creates an in-memory user with a random password when no `UserDetailsService` is configured. We exclude it because auth-service manages its own user lookup against PostgreSQL.
+- **`/api/auth/**` public:** Register, login, forgot-password, and reset-password endpoints must be reachable without a token.
+
+### Rejected Alternatives
+- **Permit all requests globally:** Rejected — protected endpoints (e.g., `/api/auth/me`) would be exposed without authentication.
+- **Spring Security default login page:** Rejected — auth-service is a REST API, not a web app with a UI.
+
+### Consequences
+- All future endpoints outside `/api/auth/**` automatically require a valid JWT.
+- The JWT validation filter (added later) will be inserted into the filter chain before the authorization check.
+
+---
+
+## ADR-020 — Typed Configuration Binding with @ConfigurationProperties
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+All application-specific configuration (JWT secret, token expiry) is bound to strongly-typed Java classes using `@ConfigurationProperties` rather than `@Value` annotations.
+
+Example: `JwtProperties.java` binds the `app.jwt.*` YAML block.
+
+### Reasoning
+- `@Value("${app.jwt.secret}")` scattered across multiple classes is hard to refactor and has no type safety.
+- `@ConfigurationProperties` groups related config into one class, gives compile-time type safety, and allows IDE autocompletion.
+- Lombok `@Data` provides getters/setters that Spring needs to bind values.
+- Cannot use Java records here — records are immutable (no setters), and Spring needs setters to inject values.
+
+### Rejected Alternatives
+- **`@Value` on each field:** Rejected — no type safety, scattered, difficult to refactor.
+- **Java `record` for config class:** Rejected — immutable, no setters, Spring cannot bind values.
+
+### Consequences
+- Each logical config group (JWT, Redis, etc.) gets its own `@ConfigurationProperties` class in the `config` package.
+- Config is validated at startup — a missing or wrong-type property fails fast instead of failing at runtime.
