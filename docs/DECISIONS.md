@@ -518,3 +518,50 @@ Example: `JwtProperties.java` binds the `app.jwt.*` YAML block.
 ### Consequences
 - Each logical config group (JWT, Redis, etc.) gets its own `@ConfigurationProperties` class in the `config` package.
 - Config is validated at startup — a missing or wrong-type property fails fast instead of failing at runtime.
+
+---
+
+## ADR-021 — Login Identifier: Email (not Username)
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+The login flow accepts `email` + `password`. The `username` field is stored but is not the login identifier.
+
+### Reasoning
+- This is a B2B SaaS platform used by businesses, not a social platform.
+- Businesses expect to log in with their corporate email address, not a username.
+- Email is globally unique and unlikely to be forgotten. Usernames vary per platform.
+- Industry standard for B2B SaaS (Stripe, GitHub, Jira, etc.) is email-based login.
+
+### Consequences
+- `LoginRequest` DTO has `email` + `password` fields (not `username`).
+- `UserRepository.findByEmail()` is the lookup method used at login.
+- `username` is still stored in the DB and included in JWT claims for display purposes.
+
+---
+
+## ADR-022 — @Builder.Default for JPA Entity Timestamp Fields
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+Fields with default values in JPA entities that also use Lombok `@Builder` must be annotated with `@Builder.Default`.
+
+```java
+@Builder.Default
+@Column(name = "created_at", nullable = false)
+private LocalDateTime createdAt = LocalDateTime.now();
+```
+
+### Reasoning
+- Lombok's `@Builder` ignores Java field initializers by design. Without `@Builder.Default`, building an entity with the builder pattern would set these fields to `null`.
+- `null` timestamps on `NOT NULL` DB columns cause a constraint violation at insert time.
+- `@Builder.Default` preserves the initializer value as the builder's default.
+
+### Consequences
+- Any entity with `@Builder` + non-null field initializers must use `@Builder.Default`.
+- Applied to `createdAt` and `updatedAt` in `User.java`.
+- Must remember to apply to other entities if `@Builder` is added to them.
