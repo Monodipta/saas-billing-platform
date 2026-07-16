@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import javax.crypto.SecretKey;
@@ -39,13 +40,13 @@ public class JwtService {
         return claims;
     }
 
-    public String generateAccessToken(User user) {
+    public String generateAccessToken(User userExists) {
 
-        Map<String, Object> claims = buildClaims(user);
+        Map<String, Object> claims = buildClaims(userExists);
 
         return Jwts.builder()
                 .claims(claims)
-                .subject(user.getId().toString())
+                .subject(userExists.getId().toString())
                 .id(UUID.randomUUID().toString())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtProperties.getAccessTokenExpiryMs()))

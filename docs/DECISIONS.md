@@ -565,3 +565,61 @@ private LocalDateTime createdAt = LocalDateTime.now();
 - Any entity with `@Builder` + non-null field initializers must use `@Builder.Default`.
 - Applied to `createdAt` and `updatedAt` in `User.java`.
 - Must remember to apply to other entities if `@Builder` is added to them.
+
+---
+
+## ADR-023 — REST Controller Layer: AuthController
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+- Base URL: `/api/auth` with versioning handled at gateway level (not in service URL).
+- `POST /api/auth/register` → `201 Created`
+- `POST /api/auth/login` → `200 OK`
+- All endpoints use `@Valid @RequestBody` to trigger DTO validation before reaching the service layer.
+
+### Consequences
+- Controller is thin — zero business logic, only delegates to `AuthService`.
+- HTTP status codes are semantically correct (`201` for resource creation, `200` for reads/actions).
+
+---
+
+## ADR-024 — Global Exception Handling with @RestControllerAdvice
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+A `GlobalExceptionHandler` class annotated with `@RestControllerAdvice` intercepts all unhandled exceptions from controllers and converts them to structured HTTP responses.
+
+- `RuntimeException` → `409 Conflict` (used for business rule violations like duplicate user)
+
+### Reasoning
+- Without a global handler, Spring Security's filter chain intercepts unhandled exceptions and returns `403 Forbidden`, which is misleading.
+- Centralizing error handling in one class keeps controllers and services clean.
+
+### Consequences
+- All business rule exceptions thrown as `RuntimeException` will return `409 Conflict`.
+- Future: should be replaced with custom exception types (e.g., `DuplicateUserException`, `UserNotFoundException`) mapped to their correct HTTP status codes.
+
+---
+
+## ADR-025 — Database Indexes on auth.users Lookup Columns
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+Added Flyway migration `V5__add_indexes.sql` creating indexes on the two most frequently queried columns:
+- `idx_users_email ON auth.users(email)`
+- `idx_users_username ON auth.users(username)`
+
+### Reasoning
+- Login queries filter by `email` on every request. Without an index, PostgreSQL performs a full table scan.
+- At 25k+ users, a full table scan on every login is unacceptable.
+- Both columns are already declared `UNIQUE` — PostgreSQL creates a unique index for UNIQUE constraints, but we add explicit named indexes for clarity and potential composite index use later.
+
+### Consequences
+- Login and duplicate-check queries execute in O(log n) instead of O(n).
+- Slight overhead on INSERT — indexes must be updated on every new user. Acceptable since writes are far less frequent than reads.

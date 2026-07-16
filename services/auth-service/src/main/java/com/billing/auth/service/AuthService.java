@@ -5,6 +5,7 @@ import java.util.Optional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.billing.auth.dto.request.LoginRequest;
 import com.billing.auth.dto.request.RegisterRequest;
 import com.billing.auth.entity.User;
 import com.billing.auth.repository.UserRepository;
@@ -44,5 +45,25 @@ public class AuthService {
 
         userRepository.save(newUser);
         return "User register successfully";
+    }
+
+    public String login(LoginRequest request) {
+
+        String accessToken;
+        Optional<User> user = userRepository.findByEmail(request.email());
+        if (user.isEmpty() || !user.get().getIsActive()) {
+            throw new RuntimeException("User not found or not active");
+        }
+
+        // verify password
+        boolean verifyPassword = passwordEncoder.matches(request.password(), user.get().getPasswordHash());
+        if (!verifyPassword) {
+            throw new RuntimeException("Password not match");
+        } else {
+            User actualUser = user.get();
+            accessToken = jwtService.generateAccessToken(actualUser);
+        }
+
+        return accessToken;
     }
 }
