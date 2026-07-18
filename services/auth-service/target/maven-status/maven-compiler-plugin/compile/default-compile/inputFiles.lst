@@ -1,9 +1,12 @@
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\AuthApplication.java
+E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\config\JwtAuthFilter.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\config\JwtProperties.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\config\SecurityConfig.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\controller\AuthController.java
+E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\controller\UserController.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\request\ForgotPasswordRequest.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\request\LoginRequest.java
+E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\request\RefreshRequest.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\request\RegisterRequest.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\request\ResetPasswordRequest.java
 E:\projects\saas-billing-platform\services\auth-service\src\main\java\com\billing\auth\dto\response\LoginResponse.java

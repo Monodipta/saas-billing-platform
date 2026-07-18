@@ -649,3 +649,39 @@ Additional metadata stored per token: `user_id`, `device_info` (User-Agent heade
 - On token refresh, the incoming raw token is hashed and looked up in the DB — never store or compare raw tokens.
 - Logout revokes by setting `is_revoked = true` on the matching token hash.
 - `LoginResponse` returns: `accessToken`, `refreshToken` (raw UUID), `tokenType: "Bearer"`, `expiresIn: 900` (seconds).
+
+---
+
+## ADR-027 — Refresh Token Endpoint
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+Implemented `POST /api/auth/refresh` to issue a new access token without requiring the user to re-authenticate with their password.
+- Accepts the raw refresh token in the request body.
+- Hashes the token and verifies it against the `refresh_tokens` table.
+- Ensures the token is not expired, not revoked, and the associated user is active.
+
+### Consequences
+- Allows short-lived access tokens (15 mins) for better security while maintaining a seamless user experience (7 days via refresh token).
+- If a refresh token is stolen, the attacker can generate access tokens until the refresh token expires or is manually revoked.
+
+---
+
+## ADR-028 — JwtAuthFilter for Stateless Authentication
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+Implemented `JwtAuthFilter` extending `OncePerRequestFilter` to intercept all incoming HTTP requests and validate the JWT.
+- Skips validation if the `Authorization` header is missing or doesn't start with `"Bearer "`.
+- If valid, extracts the `userId` (subject) and populates the Spring Security `SecurityContextHolder` using a `UsernamePasswordAuthenticationToken`.
+- Registered in `SecurityConfig` to run before `UsernamePasswordAuthenticationFilter`.
+- `SecurityConfig` configures all endpoints under `/api/auth/**` as `permitAll()` and requires authentication for everything else.
+
+### Consequences
+- All non-auth microservice endpoints (and local controllers) are protected by default.
+- Microservices can rely on the JWT subject to identify the user making the request.
+- Stateless design means no session state is stored in memory, enabling easy horizontal scaling.

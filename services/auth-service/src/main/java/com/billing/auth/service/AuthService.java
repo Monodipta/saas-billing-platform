@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 
 import com.billing.auth.config.JwtProperties;
 import com.billing.auth.dto.request.LoginRequest;
+import com.billing.auth.dto.request.RefreshRequest;
 import com.billing.auth.dto.request.RegisterRequest;
 import com.billing.auth.dto.response.LoginResponse;
 import com.billing.auth.entity.RefreshToken;
@@ -107,5 +108,23 @@ public class AuthService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 not available", e);
         }
+    }
+
+    public LoginResponse refreshToken(RefreshRequest request) {
+        String hashedRefreshToken = hashToken(request.refreshToken());
+        Optional<RefreshToken> token = refreshTokenRepository.findByTokenHash(hashedRefreshToken);
+        if (token.isEmpty() || token.get().getIsRevoked() || token.get().getExpiresAt().isBefore(LocalDateTime.now())
+                || !token.get().getUser().getIsActive()) {
+            throw new RuntimeException("Invalid Refresh Token");
+        }
+        User actualUser = token.get().getUser();
+        String accessToken = jwtService.generateAccessToken(actualUser);
+
+        return new LoginResponse(
+                accessToken,
+                request.refreshToken(),
+                "Bearer",
+                jwtProperties.getAccessTokenExpiryMs() / 1000);
+
     }
 }
