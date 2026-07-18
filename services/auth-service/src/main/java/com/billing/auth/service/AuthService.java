@@ -1,13 +1,23 @@
 package com.billing.auth.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.billing.auth.config.JwtProperties;
 import com.billing.auth.dto.request.LoginRequest;
 import com.billing.auth.dto.request.RegisterRequest;
+import com.billing.auth.dto.response.LoginResponse;
+import com.billing.auth.entity.RefreshToken;
 import com.billing.auth.entity.User;
+import com.billing.auth.repository.RefreshTokenRepository;
 import com.billing.auth.repository.UserRepository;
 
 import jakarta.transaction.Transactional;
@@ -20,6 +30,8 @@ public class AuthService {
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final JwtProperties jwtProperties;
 
     public String register(RegisterRequest registerRequest) {
 
@@ -47,9 +59,10 @@ public class AuthService {
         return "User register successfully";
     }
 
-    public String login(LoginRequest request) {
+    public LoginResponse login(LoginRequest request, String deviceInfo, String ipAddress) {
 
         String accessToken;
+        String rawRefreshToken;
         Optional<User> user = userRepository.findByEmail(request.email());
         if (user.isEmpty() || !user.get().getIsActive()) {
             throw new RuntimeException("User not found or not active");
@@ -62,8 +75,37 @@ public class AuthService {
         } else {
             User actualUser = user.get();
             accessToken = jwtService.generateAccessToken(actualUser);
+            rawRefreshToken = UUID.randomUUID().toString();
+            String hashRefreshedToken = hashToken(rawRefreshToken);
+
+            RefreshToken refreshToken = RefreshToken.builder()
+                    .user(actualUser)
+                    .tokenHash(hashRefreshedToken)
+                    .deviceInfo(deviceInfo)
+                    .ipAddress(ipAddress)
+                    .expiresAt(LocalDateTime.now().plusDays(jwtProperties.getRefreshTokenExpiryDays()))
+                    .isRevoked(false)
+                    .build();
+
+            refreshTokenRepository.save(refreshToken);
+
         }
 
-        return accessToken;
+        return new LoginResponse(
+                accessToken,
+                rawRefreshToken,
+                "Bearer",
+                jwtProperties.getAccessTokenExpiryMs() / 1000);
+    }
+
+    private String hashToken(String token) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashBytes = digest.digest(token.getBytes(StandardCharsets.UTF_8));
+            String hashString = Base64.getEncoder().encodeToString(hashBytes);
+            return hashString;
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
     }
 }

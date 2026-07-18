@@ -9,8 +9,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.billing.auth.dto.request.LoginRequest;
 import com.billing.auth.dto.request.RegisterRequest;
+import com.billing.auth.dto.response.LoginResponse;
 import com.billing.auth.service.AuthService;
 
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -28,8 +31,13 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<String> login(@Valid @RequestBody LoginRequest request) {
-        String response = authService.login(request);
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpServletRequest) {
+        String deviceInfo = httpServletRequest.getHeader("User-Agent");
+        String ipAddress = httpServletRequest.getHeader("X-Forwarded-For") != null
+                ? httpServletRequest.getHeader("X-Forwarded-For").split(",")[0].trim()
+                : httpServletRequest.getRemoteAddr();
+        LoginResponse response = authService.login(request, deviceInfo, ipAddress);
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 }

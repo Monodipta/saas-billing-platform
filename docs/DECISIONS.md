@@ -623,3 +623,29 @@ Added Flyway migration `V5__add_indexes.sql` creating indexes on the two most fr
 ### Consequences
 - Login and duplicate-check queries execute in O(log n) instead of O(n).
 - Slight overhead on INSERT — indexes must be updated on every new user. Acceptable since writes are far less frequent than reads.
+
+---
+
+## ADR-026 — Refresh Token Strategy: Hashed Storage, UUID Raw Token
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+On login, the system generates two tokens:
+1. **Access token** — JWT, 15 minutes, stateless
+2. **Refresh token** — UUID v4, 7 days, stored hashed in PostgreSQL `refresh_tokens` table
+
+The raw refresh token is returned to the client. Only the SHA-256 hash (Base64-encoded) is persisted in the database.
+
+Additional metadata stored per token: `user_id`, `device_info` (User-Agent header), `ip_address` (X-Forwarded-For or remoteAddr), `is_revoked`, `expires_at`, `created_at`.
+
+### Reasoning
+- Storing the raw refresh token is equivalent to storing a plaintext password — if the DB is compromised, all refresh tokens become immediately usable.
+- SHA-256 hash is one-way: a DB breach exposes only hashes, not usable tokens.
+- `device_info` and `ip_address` enable audit trails and anomaly detection (e.g., token used from a different country than where it was issued).
+
+### Consequences
+- On token refresh, the incoming raw token is hashed and looked up in the DB — never store or compare raw tokens.
+- Logout revokes by setting `is_revoked = true` on the matching token hash.
+- `LoginResponse` returns: `accessToken`, `refreshToken` (raw UUID), `tokenType: "Bearer"`, `expiresIn: 900` (seconds).
