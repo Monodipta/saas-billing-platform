@@ -709,3 +709,26 @@ The `JwtAuthFilter` checks Redis on every authenticated request — if the `jti`
 ### Consequences
 - Every protected request now has a Redis round-trip to check the blacklist. This is extremely fast (sub-millisecond) for Redis.
 - If Redis goes down, the blacklist check fails — tokens will pass through. Future improvement: fail-closed on Redis errors.
+
+---
+
+## ADR-030 — Password Reset via Email with Secure Session Tokens
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+Implemented a secure password reset flow using session tokens sent via email, rather than OTPs.
+- `POST /api/auth/forgot-password`: Generates a `UUID` token, hashes it, and stores the hash in the `password_reset_sessions` table with a 15-minute expiry. The raw token is sent to the user's email via **Brevo SMTP** (`spring-boot-starter-mail`). 
+- `POST /api/auth/reset-password`: Accepts the raw token and new password. Hashes the token, looks it up in the database, verifies it hasn't expired or been used, hashes the new password with BCrypt, updates the user record, and marks the session as used.
+
+### Reasoning
+- **Session Tokens over OTPs**: Tokens sent as a URL (`?token=...`) offer a smoother user experience than typing 6-digit OTPs. 
+- **Token Hashing**: Only the SHA-256 hash of the reset token is stored in the DB. If the DB is compromised, attackers cannot use the reset sessions to hijack accounts.
+- **Silent Failure on Forgot Password**: If an email does not exist in the system, the API still returns a `200 OK` and does not send an email. This prevents user enumeration attacks where malicious actors probe the API to see which emails are registered.
+- **Brevo SMTP**: Used as a reliable, free-tier transactional email relay for development and testing.
+
+### Consequences
+- Requires a configured SMTP server to send emails.
+- The `is_used` flag prevents token reuse (replay attacks).
+- The 15-minute expiry window limits the time an intercepted email could be exploited.

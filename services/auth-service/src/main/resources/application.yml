@@ -27,8 +27,22 @@ spring:
       host: 127.0.0.1
       port: 6379
       password: rootpassword
+  mail:
+    host: smtp-relay.brevo.com
+    port: 587
+    username: b34588001@smtp-brevo.com
+    password: ${BREVO_SMTP_PASSWORD}
+    properties:
+        mail:
+          smtp:
+            auth: true
+            starttls:
+              enable: true
 app:
   jwt:
     secret: "3cfa76ef14937c1c0ea519f8fc057a80fcd04a7420f8e8bcd0a7567c272e007b"
     access-token-expiry-ms: 900000
     refresh-token-expiry-days: 7
+  frontend:
+    base-url: http://localhost:3000
+    

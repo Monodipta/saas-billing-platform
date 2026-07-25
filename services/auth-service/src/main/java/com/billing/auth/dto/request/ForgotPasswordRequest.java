@@ -1,5 +1,8 @@
 package com.billing.auth.dto.request;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+
 public record ForgotPasswordRequest(
-    String username
-) {}
+        @NotBlank @Email String email) {
+}

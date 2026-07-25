@@ -13,13 +13,17 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.billing.auth.config.JwtProperties;
+import com.billing.auth.dto.request.ForgotPasswordRequest;
 import com.billing.auth.dto.request.LoginRequest;
 import com.billing.auth.dto.request.LogoutRequest;
 import com.billing.auth.dto.request.RefreshRequest;
 import com.billing.auth.dto.request.RegisterRequest;
+import com.billing.auth.dto.request.ResetPasswordRequest;
 import com.billing.auth.dto.response.LoginResponse;
+import com.billing.auth.entity.PasswordResetSession;
 import com.billing.auth.entity.RefreshToken;
 import com.billing.auth.entity.User;
+import com.billing.auth.repository.PasswordResetSessionRepository;
 import com.billing.auth.repository.RefreshTokenRepository;
 import com.billing.auth.repository.UserRepository;
 
@@ -36,6 +40,8 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtProperties jwtProperties;
     private final TokenBlacklistService tokenBlacklistService;
+    private final PasswordResetSessionRepository passwordResetSessionRepository;
+    private final EmailService emailService;
 
     public String register(RegisterRequest registerRequest) {
 
@@ -151,4 +157,53 @@ public class AuthService {
         });
 
     }
+
+    public void forgotPassword(ForgotPasswordRequest request) {
+        Optional<User> userOpt = userRepository.findByEmail(request.email());
+
+        if (userOpt.isEmpty()) {
+            return; // silent — don't reveal whether the email exists
+        }
+
+        User user = userOpt.get();
+
+        String rawToken = UUID.randomUUID().toString();
+        String sessionTokenHash = hashToken(rawToken);
+
+        PasswordResetSession session = PasswordResetSession.builder()
+                .user(user)
+                .sessionTokenHash(sessionTokenHash)
+                .expiresAt(LocalDateTime.now().plusMinutes(15))
+                .isUsed(false)
+                .build();
+
+        passwordResetSessionRepository.save(session);
+        emailService.sendPasswordResetEmail(user.getEmail(), rawToken);
+
+    }
+
+    public void resetPassword(ResetPasswordRequest request) {
+        String sessionTokenHash = hashToken(request.resetSessionToken());
+
+        PasswordResetSession session = passwordResetSessionRepository
+                .findBySessionTokenHash(sessionTokenHash)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or expired reset token"));
+
+        if (session.getIsUsed()) {
+            throw new IllegalStateException("This reset link has already been used");
+        }
+
+        if (session.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new IllegalStateException("This reset link has expired");
+        }
+
+        User user = session.getUser();
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+
+        session.setIsUsed(true);
+        passwordResetSessionRepository.save(session);
+
+    }
+
 }

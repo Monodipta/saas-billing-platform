@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.billing.auth.dto.request.ForgotPasswordRequest;
 import com.billing.auth.dto.request.LoginRequest;
 import com.billing.auth.dto.request.LogoutRequest;
 import com.billing.auth.dto.request.RefreshRequest;
 import com.billing.auth.dto.request.RegisterRequest;
+import com.billing.auth.dto.request.ResetPasswordRequest;
 import com.billing.auth.dto.response.LoginResponse;
 
 import com.billing.auth.service.AuthService;
@@ -55,6 +57,18 @@ public class AuthController {
             @Valid @RequestBody LogoutRequest request) {
         authService.logout(authHeader, request);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<String> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.forgotPassword(request);
+        return ResponseEntity.ok("If the email exists, a reset link has been sent.");
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<String> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request);
+        return ResponseEntity.ok("Password has been reset successfully.");
     }
 
 }
