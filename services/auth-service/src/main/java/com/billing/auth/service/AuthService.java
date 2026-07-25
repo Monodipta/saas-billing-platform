@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import com.billing.auth.config.JwtProperties;
 import com.billing.auth.dto.request.LoginRequest;
+import com.billing.auth.dto.request.LogoutRequest;
 import com.billing.auth.dto.request.RefreshRequest;
 import com.billing.auth.dto.request.RegisterRequest;
 import com.billing.auth.dto.response.LoginResponse;
@@ -33,6 +35,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtProperties jwtProperties;
+    private final TokenBlacklistService tokenBlacklistService;
 
     public String register(RegisterRequest registerRequest) {
 
@@ -125,6 +128,27 @@ public class AuthService {
                 request.refreshToken(),
                 "Bearer",
                 jwtProperties.getAccessTokenExpiryMs() / 1000);
+
+    }
+
+    public void logout(String authHeader, LogoutRequest request) {
+        String token = authHeader.substring(7); // strip "Bearer "
+
+        String jti = jwtService.extractJti(token);
+        Date expiration = jwtService.getExpirationDate(token);
+
+        long ttlSeconds = (expiration.getTime() - System.currentTimeMillis()) / 1000;
+
+        if (ttlSeconds > 0) {
+            tokenBlacklistService.blacklist(jti, ttlSeconds);
+        }
+
+        // After the Redis blacklist block:
+        String hashedRefreshToken = hashToken(request.refreshToken());
+        refreshTokenRepository.findByTokenHash(hashedRefreshToken).ifPresent(rt -> {
+            rt.setIsRevoked(true);
+            refreshTokenRepository.save(rt);
+        });
 
     }
 }

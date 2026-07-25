@@ -4,10 +4,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.billing.auth.dto.request.LoginRequest;
+import com.billing.auth.dto.request.LogoutRequest;
 import com.billing.auth.dto.request.RefreshRequest;
 import com.billing.auth.dto.request.RegisterRequest;
 import com.billing.auth.dto.response.LoginResponse;
@@ -47,4 +49,12 @@ public class AuthController {
         LoginResponse response = authService.refreshToken(request);
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestHeader("Authorization") String authHeader,
+            @Valid @RequestBody LogoutRequest request) {
+        authService.logout(authHeader, request);
+        return ResponseEntity.noContent().build();
+    }
+
 }

@@ -685,3 +685,27 @@ Implemented `JwtAuthFilter` extending `OncePerRequestFilter` to intercept all in
 - All non-auth microservice endpoints (and local controllers) are protected by default.
 - Microservices can rely on the JWT subject to identify the user making the request.
 - Stateless design means no session state is stored in memory, enabling easy horizontal scaling.
+
+---
+
+## ADR-029 — Logout: Redis Blacklist + DB Refresh Token Revocation
+
+**Date:** July 2026
+**Status:** ✅ Accepted
+
+### Decision
+`POST /api/auth/logout` performs a two-step invalidation:
+1. **Access token blacklisting in Redis:** Extracts the `jti` from the access token, calculates remaining TTL, and stores `"blacklist:jti:<jti>"` key in Redis with that TTL. When TTL expires, the key auto-deletes — no cleanup needed.
+2. **Refresh token revocation in DB:** Hashes the incoming raw refresh token, finds the record in `refresh_tokens`, sets `is_revoked = true`.
+
+The `JwtAuthFilter` checks Redis on every authenticated request — if the `jti` is found, the request is rejected with `401 Token has been revoked`.
+
+### Reasoning
+- JWT is stateless — you can't "delete" it. Blacklisting by `jti` in Redis is the industry-standard approach.
+- Redis with TTL is self-cleaning — no scheduled job needed to remove expired blacklist entries.
+- Revoking the refresh token in DB prevents the user from generating new access tokens after logout.
+- `password: rootpassword` added to Redis config to match Docker Compose `--requirepass` setting.
+
+### Consequences
+- Every protected request now has a Redis round-trip to check the blacklist. This is extremely fast (sub-millisecond) for Redis.
+- If Redis goes down, the blacklist check fails — tokens will pass through. Future improvement: fail-closed on Redis errors.
