@@ -27,6 +27,9 @@ import com.billing.auth.repository.PasswordResetSessionRepository;
 import com.billing.auth.repository.RefreshTokenRepository;
 import com.billing.auth.repository.UserRepository;
 
+import com.billing.auth.exception.UserAlreadyExistsException;
+import org.springframework.security.authentication.BadCredentialsException;
+
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 
@@ -47,12 +50,12 @@ public class AuthService {
 
         Optional<User> user = userRepository.findByEmail(registerRequest.email());
         if (user.isPresent()) {
-            throw new RuntimeException("User with email " + registerRequest.email() + " already exists");
+            throw new UserAlreadyExistsException("User with email " + registerRequest.email() + " already exists");
         }
 
         Optional<User> userName = userRepository.findByUsername(registerRequest.username());
         if (userName.isPresent()) {
-            throw new RuntimeException("User with username " + registerRequest.username() + " already exists");
+            throw new UserAlreadyExistsException("User with username " + registerRequest.username() + " already exists");
         }
 
         User newUser = User.builder()
@@ -75,13 +78,13 @@ public class AuthService {
         String rawRefreshToken;
         Optional<User> user = userRepository.findByEmail(request.email());
         if (user.isEmpty() || !user.get().getIsActive()) {
-            throw new RuntimeException("User not found or not active");
+            throw new BadCredentialsException("Invalid email or password");
         }
 
         // verify password
         boolean verifyPassword = passwordEncoder.matches(request.password(), user.get().getPasswordHash());
         if (!verifyPassword) {
-            throw new RuntimeException("Password not match");
+            throw new BadCredentialsException("Invalid email or password");
         } else {
             User actualUser = user.get();
             accessToken = jwtService.generateAccessToken(actualUser);
@@ -124,7 +127,7 @@ public class AuthService {
         Optional<RefreshToken> token = refreshTokenRepository.findByTokenHash(hashedRefreshToken);
         if (token.isEmpty() || token.get().getIsRevoked() || token.get().getExpiresAt().isBefore(LocalDateTime.now())
                 || !token.get().getUser().getIsActive()) {
-            throw new RuntimeException("Invalid Refresh Token");
+            throw new BadCredentialsException("Invalid or expired refresh token");
         }
         User actualUser = token.get().getUser();
         String accessToken = jwtService.generateAccessToken(actualUser);
