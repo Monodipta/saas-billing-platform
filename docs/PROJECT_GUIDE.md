@@ -831,35 +831,54 @@ PAYMENT_SERVICE_PORT=8084
 NOTIFICATION_PORT=8086
 ```
 
-### Local Start (Everything)
+### Local Start (Step-by-Step)
 
+**Step 1. Create Docker Volumes on D Drive (Windows)**
+Before starting Docker, ensure the directories for data persistence exist. Open PowerShell and run:
+```powershell
+New-Item -ItemType Directory -Force -Path "D:\DockerVolumes\postgres_data"
+New-Item -ItemType Directory -Force -Path "D:\DockerVolumes\redis_data"
+New-Item -ItemType Directory -Force -Path "D:\DockerVolumes\zookeeper_data"
+New-Item -ItemType Directory -Force -Path "D:\DockerVolumes\zookeeper_logs"
+New-Item -ItemType Directory -Force -Path "D:\DockerVolumes\kafka_data"
+```
+
+**Step 2. Start Infrastructure**
+From the root of the project, run:
 ```bash
-# 1. Copy env file
-cp .env.example .env
-# Edit .env with your local values
+docker-compose up -d
+```
+*(This starts PostgreSQL, Redis, Zookeeper, Kafka, and Kafka UI in the background).*
 
-# 2. Start infrastructure
-docker-compose up -d postgres redis kafka zookeeper kafka-ui
+**Step 3. Configure Environment Secrets (.env)**
+Copy the template file to create your local `.env`:
+```bash
+cp services/auth-service/.env.example services/auth-service/.env
+```
+Open `services/auth-service/.env` and configure your SMTP password.
 
-# 3. Create Kafka topics
-./infra/docker/kafka/kafka-setup.sh
+**Step 4. Configure Brevo for Emails (Forgot Password Flow)**
+1. Create a free account at [brevo.com](https://brevo.com).
+2. Go to **Settings -> Senders & Domains** and verify your personal email address.
+3. Go to **Settings -> SMTP & API -> SMTP** and generate a new SMTP key.
+4. Paste the SMTP key into `services/auth-service/.env` as `BREVO_SMTP_PASSWORD=...`.
+5. Update `EmailService.java` to use your verified email address in `simpleMailMessage.setFrom(...)`.
 
-# 4. Build all Java modules (compiles + runs tests for every service)
+**Step 5. Build all Java modules**
+```bash
 ./mvnw clean install -DskipTests          # fast build, skip tests
-./mvnw clean install                       # full build with tests
+```
 
-# 5. Run DB migrations
-# Flyway runs automatically on Spring Boot startup.
-# To run standalone against a running DB:
-./mvnw flyway:migrate -pl services/billing-service
+**Step 6. Run DB migrations**
+Flyway runs automatically on Spring Boot startup.
 
-# 6. Start Java services (separate terminals, each in repo root)
+**Step 7. Start Java services** (separate terminals, each in repo root)
+```bash
 ./mvnw spring-boot:run -pl services/auth-service
-./mvnw spring-boot:run -pl services/api-gateway
-./mvnw spring-boot:run -pl services/billing-service
-./mvnw spring-boot:run -pl services/usage-aggregator
-./mvnw spring-boot:run -pl services/invoice-service
-./mvnw spring-boot:run -pl services/payment-service
+```
+*(As we build other services like `api-gateway` and `billing-service`, you will start them similarly in their own terminals).*
+
+
 
 # Alternative: build a fat JAR and run it
 ./mvnw package -pl services/auth-service -DskipTests
