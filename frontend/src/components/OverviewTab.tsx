@@ -96,9 +96,9 @@ export function OverviewTab({
       color: 'bg-sky-50 text-sky-600',
     },
     {
-      label: 'Billing Sagas',
-      value: `${completedSagas} OK`,
-      sub: `${compensatedSagas} compensated rollback(s)`,
+      label: 'Billing Cycles',
+      value: `${completedSagas} Paid`,
+      sub: `${compensatedSagas} failed payment(s)`,
       icon: GitBranch,
       color: 'bg-violet-50 text-violet-600',
     },
@@ -134,7 +134,7 @@ export function OverviewTab({
                 <TrendingUp className="h-4 w-4 text-indigo-600" />
                 Invoiced Revenue by Billing Cycle
               </h3>
-              <p className="text-xs text-slate-500">Live aggregates from PostgreSQL invoice schema</p>
+              <p className="text-xs text-slate-500">Monthly revenue across active billing cycles</p>
             </div>
           </div>
           <div className="h-64">
@@ -162,7 +162,7 @@ export function OverviewTab({
               <Layers className="h-4 w-4 text-sky-600" />
               Usage vs Plan Quota
             </h3>
-            <p className="text-xs text-slate-500">Hot counters from Redis</p>
+            <p className="text-xs text-slate-500">Current cycle consumption</p>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -183,8 +183,8 @@ export function OverviewTab({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">Recent Billing Sagas</h3>
-            <span className="text-xs text-slate-400">Orchestrated consistency log</span>
+            <h3 className="text-sm font-bold text-slate-900">Recent Billing Runs</h3>
+            <span className="text-xs text-slate-400">Latest cycle settlements</span>
           </div>
           <div className="divide-y divide-slate-100">
             {sagas.slice(0, 5).map((saga) => (
@@ -202,7 +202,7 @@ export function OverviewTab({
               </div>
             ))}
             {sagas.length === 0 && (
-              <div className="p-6 text-center text-sm text-slate-400">No saga instances recorded yet.</div>
+              <div className="p-6 text-center text-sm text-slate-400">No billing runs recorded yet.</div>
             )}
           </div>
         </div>
@@ -210,7 +210,7 @@ export function OverviewTab({
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900">Recent Notification Feed</h3>
-            <span className="text-xs text-slate-400">Python / FastAPI consumer</span>
+            <span className="text-xs text-slate-400">Automated customer alerts</span>
           </div>
           <div className="divide-y divide-slate-100">
             {notifications.slice(0, 5).map((n) => (

@@ -11,7 +11,7 @@ export function NotificationsTab({ notifications }: { notifications: Notificatio
         <div>
           <h3 className="text-sm font-bold text-slate-900">Notification Log</h3>
           <p className="text-xs text-slate-500">
-            Consumed from Kafka by Python/FastAPI service (idempotent by event_id)
+            Automated billing emails and account alerts sent to your customers
           </p>
         </div>
       </div>

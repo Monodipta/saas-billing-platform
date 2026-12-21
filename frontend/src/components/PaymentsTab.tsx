@@ -15,7 +15,7 @@ export function PaymentsTab({ payments, webhooks, isAdmin }: PaymentsTabProps) {
       <div className="card overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100">
           <h3 className="text-sm font-bold text-slate-900">Payment Attempts</h3>
-          <p className="text-xs text-slate-500">Every charge protected by UNIQUE idempotency_key</p>
+          <p className="text-xs text-slate-500">Duplicate-charge protection enabled on all transactions</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -25,7 +25,7 @@ export function PaymentsTab({ payments, webhooks, isAdmin }: PaymentsTabProps) {
                 <th className="px-5 py-3">Tenant</th>
                 <th className="px-5 py-3">Amount</th>
                 <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Idempotency Key</th>
+                <th className="px-5 py-3">Reference Key</th>
                 <th className="px-5 py-3">Note</th>
                 <th className="px-5 py-3">Created</th>
               </tr>
@@ -57,8 +57,8 @@ export function PaymentsTab({ payments, webhooks, isAdmin }: PaymentsTabProps) {
           <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Webhook Audit Log (HMAC-SHA256)</h3>
-              <p className="text-xs text-slate-500">Constant-time signature verified &amp; deduplicated by webhook_event_id</p>
+              <h3 className="text-sm font-bold text-slate-900">Payment Event Log</h3>
+              <p className="text-xs text-slate-500">Verified payment confirmations with duplicate delivery filtering</p>
             </div>
           </div>
           <div className="overflow-x-auto">

@@ -100,7 +100,7 @@ export function PlansTab({ plans, isAdmin, onRefresh, onNotify }: PlansTabProps)
         <div>
           <h2 className="text-lg font-bold text-slate-900">Plan Catalog</h2>
           <p className="text-sm text-slate-500">
-            Immutable versioning: updating a plan creates a new version without changing active subscribers.
+            Create pricing tiers and publish new versions without changing existing subscribers.
           </p>
         </div>
         {isAdmin && (

@@ -41,7 +41,7 @@ const NAV_ITEMS: { id: Tab; label: string; icon: React.ComponentType<{ className
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'plans', label: 'Plans & Pricing', icon: Package },
   { id: 'subscriptions', label: 'Tenants & Subs', icon: Building2 },
-  { id: 'invoices', label: 'Invoices & Sagas', icon: FileText },
+  { id: 'invoices', label: 'Invoices & Billing', icon: FileText },
   { id: 'payments', label: 'Payments', icon: CreditCard },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'system', label: 'System Health', icon: Server },

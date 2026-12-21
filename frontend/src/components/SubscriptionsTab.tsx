@@ -109,7 +109,7 @@ export function SubscriptionsTab({
       <div className="card overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100">
           <h3 className="text-sm font-bold text-slate-900">Subscriptions Lifecycle</h3>
-          <p className="text-xs text-slate-500">TRIALING → ACTIVE → PAST_DUE → CANCELED with optimistic locking</p>
+          <p className="text-xs text-slate-500">Manage trials, active accounts, overdue balances, and cancellations</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">

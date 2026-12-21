@@ -86,18 +86,18 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
 
         <div className="relative space-y-6 max-w-md">
           <h1 className="text-4xl font-extrabold leading-tight tracking-tight">
-            Production-grade billing, usage metering &amp; Saga consistency.
+            Effortless billing, metering &amp; subscription revenue.
           </h1>
           <p className="text-slate-300 text-base leading-relaxed">
-            Built with Spring Cloud Gateway, Netflix Eureka, LoadBalancer, Kafka, Redis,
-            PostgreSQL schema isolation, OpenPDF invoicing, FastAPI notifications, and React 19.
+            Manage recurring plans, track real-time usage, automate accurate invoicing,
+            and keep every customer account in sync from one unified console.
           </p>
           <div className="grid grid-cols-2 gap-3 pt-2">
             {[
-              ['Zero Double Charges', 'Idempotent webhooks & jobs'],
-              ['Saga Orchestration', 'Auto compensation on failure'],
-              ['Multi-Tenant RBAC', 'Query-level tenant isolation'],
-              ['Event Streaming', 'Kafka + Redis atomic metering'],
+              ['Accurate Billing', 'Automated cycle invoicing & PDFs'],
+              ['Usage Metering', 'Track API, storage & seat limits'],
+              ['Flexible Plans', 'Versioned tiers & prorated upgrades'],
+              ['Reliable Payments', 'Safe retries & recovery workflows'],
             ].map(([title, sub]) => (
               <div key={title} className="rounded-xl bg-white/5 border border-white/10 p-3.5">
                 <div className="text-sm font-semibold text-white">{title}</div>
@@ -108,7 +108,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
         </div>
 
         <div className="relative text-xs text-slate-500">
-          Monorepo Architecture • Java 21 • Spring Boot 3.3 • Python FastAPI • React 19
+          © 2026 LedgerFlow • Subscription &amp; Usage Billing Platform
         </div>
       </div>
 
@@ -128,7 +128,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
             </h2>
             <p className="text-sm text-slate-500 mt-1">
               {mode === 'login'
-                ? 'Access billing operations, usage telemetry, invoices, and live Sagas.'
+                ? 'Access subscriptions, usage metrics, invoices, and billing activity.'
                 : 'Register a new tenant admin account.'}
             </p>
           </div>

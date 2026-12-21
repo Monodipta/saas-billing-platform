@@ -45,10 +45,10 @@ export function InvoicesTab({ invoices, sagas, subscriptions, onRefresh, onNotif
           simulatePaymentFailure: simulateFailure,
         }),
       });
-      onNotify(`Invoice ${inv.invoiceNumber} processed (idempotent) — Saga triggered.`);
+      onNotify(`Invoice ${inv.invoiceNumber} processed for billing cycle ${cycle}.`);
       setTimeout(onRefresh, 800);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to run billing saga');
+      setError(err instanceof Error ? err.message : 'Failed to run billing cycle');
     } finally {
       setBusy(false);
     }
@@ -88,7 +88,7 @@ export function InvoicesTab({ invoices, sagas, subscriptions, onRefresh, onNotif
             onChange={(e) => setSimulateFailure(e.target.checked)}
             className="rounded border-slate-300 text-rose-600"
           />
-          Simulate payment failure (test Saga rollback)
+          Simulate payment failure
         </label>
         <button
           type="submit"
@@ -96,7 +96,7 @@ export function InvoicesTab({ invoices, sagas, subscriptions, onRefresh, onNotif
           className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-sm font-semibold disabled:opacity-60"
         >
           <Play className="h-4 w-4" />
-          {busy ? 'Running...' : 'Run Billing Cycle Saga'}
+          {busy ? 'Processing...' : 'Generate Invoice'}
         </button>
       </form>
 
@@ -108,7 +108,7 @@ export function InvoicesTab({ invoices, sagas, subscriptions, onRefresh, onNotif
       <div className="card overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100">
           <h3 className="text-sm font-bold text-slate-900">Invoices</h3>
-          <p className="text-xs text-slate-500">Idempotent per (tenant_id, billing_cycle) • OpenPDF export</p>
+          <p className="text-xs text-slate-500">One invoice per account and billing cycle • Downloadable PDF statements</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -163,8 +163,8 @@ export function InvoicesTab({ invoices, sagas, subscriptions, onRefresh, onNotif
         <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
           <GitBranch className="h-4 w-4 text-violet-600" />
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Orchestrated Billing Sagas</h3>
-            <p className="text-xs text-slate-500">Distributed transaction state across invoice, payment &amp; billing services</p>
+            <h3 className="text-sm font-bold text-slate-900">Billing Cycle Activity</h3>
+            <p className="text-xs text-slate-500">Status tracking across invoicing, payment collection &amp; subscription updates</p>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -192,7 +192,7 @@ export function InvoicesTab({ invoices, sagas, subscriptions, onRefresh, onNotif
               ))}
               {sagas.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400">No Sagas recorded yet.</td>
+                  <td colSpan={6} className="p-8 text-center text-slate-400">No billing activity recorded yet.</td>
                 </tr>
               )}
             </tbody>
