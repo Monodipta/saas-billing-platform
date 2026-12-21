@@ -18,7 +18,7 @@ import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 
-import com.billing.gateway.config.GatewayProperties;
+import com.billing.gateway.config.AppGatewayProperties;
 import com.billing.shared.dto.ApiErrorResponse;
 import com.billing.shared.dto.TenantContext;
 import com.billing.shared.security.JwtClaimsUtil;
@@ -57,12 +57,12 @@ public class JwtAuthAndTenantFilter implements GlobalFilter, Ordered {
             "/api/webhooks/",
             "/actuator/");
 
-    private final GatewayProperties gatewayProperties;
+    private final AppGatewayProperties gatewayProperties;
     private final ReactiveStringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
 
     public JwtAuthAndTenantFilter(
-            GatewayProperties gatewayProperties,
+            AppGatewayProperties gatewayProperties,
             ReactiveStringRedisTemplate redisTemplate,
             ObjectMapper objectMapper) {
         this.gatewayProperties = gatewayProperties;

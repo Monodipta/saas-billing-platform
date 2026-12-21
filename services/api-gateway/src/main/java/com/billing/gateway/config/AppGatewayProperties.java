@@ -3,9 +3,13 @@ package com.billing.gateway.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-@Component
+/**
+ * Custom gateway security properties (named distinctly from Spring Cloud Gateway's
+ * built-in {@code GatewayProperties} bean to avoid bean-name collisions).
+ */
+@Component("appGatewayProperties")
 @ConfigurationProperties(prefix = "app.gateway")
-public class GatewayProperties {
+public class AppGatewayProperties {
 
     private String jwtSecret;
     private String blacklistPrefix = "blacklist:jti:";

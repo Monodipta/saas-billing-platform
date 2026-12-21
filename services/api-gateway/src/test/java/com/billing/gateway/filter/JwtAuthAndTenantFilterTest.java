@@ -20,7 +20,7 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ServerWebExchange;
 
-import com.billing.gateway.config.GatewayProperties;
+import com.billing.gateway.config.AppGatewayProperties;
 import com.billing.shared.security.JwtClaimsUtil;
 import com.billing.shared.security.SecurityHeaders;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,7 +40,7 @@ class JwtAuthAndTenantFilterTest {
 
     @BeforeEach
     void setUp() {
-        GatewayProperties props = new GatewayProperties();
+        AppGatewayProperties props = new AppGatewayProperties();
         props.setJwtSecret(SECRET);
         props.setBlacklistPrefix("blacklist:jti:");
         props.setRedisFailOpen(false);
