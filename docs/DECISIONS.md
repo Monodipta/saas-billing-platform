@@ -858,3 +858,17 @@ Coordinate cross-service billing transactions across `invoice-service`, `payment
 ### Reasoning
 - Persisting every Saga step makes distributed billing failures auditable and explainable in both the React Admin Dashboard and interviews.
 - OpenPDF provides a lightweight, license-friendly PDF engine with zero external binary dependencies.
+
+---
+
+## ADR-038 — Constant-Time HMAC-SHA256 Webhook Verification & Payment Idempotency
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+- Verify incoming webhooks on `/api/webhooks/payment` using **HMAC-SHA256** over the raw request body and **`MessageDigest.isEqual(...)`** (constant-time byte comparison) to prevent timing side-channel attacks.
+- Enforce idempotency at two layers:
+  - `payment.payments.idempotency_key` (`UNIQUE`) prevents double-charging on repeated charge RPCs.
+  - `payment.webhook_events.webhook_event_id` (`UNIQUE`) ignores duplicate webhook deliveries while still returning `200 OK` (`duplicate: true`) so providers stop retrying.
+- Publish `payment.succeeded` / `payment.failed` events to Kafka topic `payment-events`, driving Saga completion in `invoice-service` and state transitions/compensation in `billing-service`.

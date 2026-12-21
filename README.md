@@ -15,7 +15,7 @@ on how internal billing engines work at companies like Stripe Billing and Charge
 |---|---|
 | [Architecture](./docs/ARCHITECTURE.md) | System design, service responsibilities, data flows |
 | [Data Model](./docs/DATA_MODEL.md) | PostgreSQL schemas, Redis key design, ERDs |
-| [ADRs / Decisions](./docs/DECISIONS.md) | Architecture Decision Records (ADR-001 through ADR-037) |
+| [ADRs / Decisions](./docs/DECISIONS.md) | Architecture Decision Records (ADR-001 through ADR-038) |
 | [Project Guide](./docs/PROJECT_GUIDE.md) | Build order, folder structure, git strategy, local dev setup |
 | [PRD](./docs/PRD_SaaS_Billing_Platform.md) | Product requirements, goals, target metrics |
 | [Architecture Diagram](./docs/architecture-diagram.png) | Visual service communication map |
@@ -84,7 +84,7 @@ See [Project Guide](./docs/PROJECT_GUIDE.md) for full setup instructions.
 - [x] `billing-service` — immutable plan versioning, subscription state machine, proration, append-only audit log, Kafka Saga participant, Redis usage reads, unit tests
 - [x] `usage-aggregator` — manual-commit Kafka consumer, atomic Redis `SET NX` dedup + `INCRBY`, non-blocking `SCAN` flush to PostgreSQL, internal read/flush APIs, unit tests
 - [x] `invoice-service` (with Billing Saga) — idempotent invoice generation, OpenPDF export, `@LoadBalanced` service calls, persisted Saga orchestrator, unit tests
-- [ ] `payment-service`
+- [x] `payment-service` — idempotent charge endpoint, constant-time HMAC-SHA256 webhook verifier, duplicate webhook protection (100× test), Kafka `payment-events` producer
 - [ ] `notification-service` (Python/FastAPI)
 - [ ] `frontend` (React 19 admin dashboard)
 - [ ] One-command `docker compose up` with demo seed data
