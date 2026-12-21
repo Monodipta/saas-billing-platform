@@ -6,6 +6,7 @@ COPY shared ./shared
 COPY services/auth-service ./services/auth-service
 
 # Ensure reactor modules referenced by parent POM exist as empty placeholders for dependency resolution
+COPY services/discovery-server/pom.xml ./services/discovery-server/pom.xml
 COPY services/api-gateway/pom.xml ./services/api-gateway/pom.xml
 COPY services/billing-service/pom.xml ./services/billing-service/pom.xml
 COPY services/usage-aggregator/pom.xml ./services/usage-aggregator/pom.xml
