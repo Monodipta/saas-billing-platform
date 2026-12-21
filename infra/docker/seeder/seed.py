@@ -46,7 +46,7 @@ def register_user(username: str, email: str, password: str, tenant_id: str, role
             "tenantId": tenant_id,
             "role": role,
         },
-        timeout=10,
+        timeout=30,
     )
     if r.status_code in (200, 201):
         print(f"[seeder] Registered user {email} ({role})")
@@ -60,7 +60,7 @@ def login(email: str, password: str) -> str:
     r = requests.post(
         f"{GATEWAY}/api/auth/login",
         json={"email": email, "password": password},
-        timeout=10,
+        timeout=30,
     )
     r.raise_for_status()
     return r.json()["accessToken"]
