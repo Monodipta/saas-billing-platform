@@ -6,9 +6,12 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -20,15 +23,17 @@ import com.billing.auth.dto.request.RefreshRequest;
 import com.billing.auth.dto.request.RegisterRequest;
 import com.billing.auth.dto.request.ResetPasswordRequest;
 import com.billing.auth.dto.response.LoginResponse;
+import com.billing.auth.dto.response.UserProfileResponse;
 import com.billing.auth.entity.PasswordResetSession;
 import com.billing.auth.entity.RefreshToken;
+import com.billing.auth.entity.Session;
 import com.billing.auth.entity.User;
+import com.billing.auth.exception.UserAlreadyExistsException;
 import com.billing.auth.repository.PasswordResetSessionRepository;
 import com.billing.auth.repository.RefreshTokenRepository;
+import com.billing.auth.repository.SessionRepository;
 import com.billing.auth.repository.UserRepository;
-
-import com.billing.auth.exception.UserAlreadyExistsException;
-import org.springframework.security.authentication.BadCredentialsException;
+import com.billing.shared.security.SecurityHeaders;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -37,25 +42,35 @@ import lombok.RequiredArgsConstructor;
 @Transactional
 @RequiredArgsConstructor
 public class AuthService {
+
+    private static final Set<String> ALLOWED_ROLES = Set.of(
+            SecurityHeaders.ROLE_PLATFORM_ADMIN,
+            SecurityHeaders.ROLE_TENANT_ADMIN);
+
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final SessionRepository sessionRepository;
     private final JwtProperties jwtProperties;
     private final TokenBlacklistService tokenBlacklistService;
     private final PasswordResetSessionRepository passwordResetSessionRepository;
     private final EmailService emailService;
 
     public String register(RegisterRequest registerRequest) {
-
-        Optional<User> user = userRepository.findByEmail(registerRequest.email());
-        if (user.isPresent()) {
-            throw new UserAlreadyExistsException("User with email " + registerRequest.email() + " already exists");
+        if (!ALLOWED_ROLES.contains(registerRequest.role())) {
+            throw new IllegalArgumentException(
+                    "Invalid role: " + registerRequest.role() + ". Allowed values: " + ALLOWED_ROLES);
         }
 
-        Optional<User> userName = userRepository.findByUsername(registerRequest.username());
-        if (userName.isPresent()) {
-            throw new UserAlreadyExistsException("User with username " + registerRequest.username() + " already exists");
+        if (userRepository.findByEmail(registerRequest.email()).isPresent()) {
+            throw new UserAlreadyExistsException(
+                    "User with email " + registerRequest.email() + " already exists");
+        }
+
+        if (userRepository.findByUsername(registerRequest.username()).isPresent()) {
+            throw new UserAlreadyExistsException(
+                    "User with username " + registerRequest.username() + " already exists");
         }
 
         User newUser = User.builder()
@@ -69,40 +84,41 @@ public class AuthService {
                 .build();
 
         userRepository.save(newUser);
-        return "User register successfully";
+        return "User registered successfully";
     }
 
     public LoginResponse login(LoginRequest request, String deviceInfo, String ipAddress) {
+        User actualUser = userRepository.findByEmail(request.email())
+                .filter(u -> Boolean.TRUE.equals(u.getIsActive()))
+                .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
 
-        String accessToken;
-        String rawRefreshToken;
-        Optional<User> user = userRepository.findByEmail(request.email());
-        if (user.isEmpty() || !user.get().getIsActive()) {
+        if (!passwordEncoder.matches(request.password(), actualUser.getPasswordHash())) {
             throw new BadCredentialsException("Invalid email or password");
         }
 
-        // verify password
-        boolean verifyPassword = passwordEncoder.matches(request.password(), user.get().getPasswordHash());
-        if (!verifyPassword) {
-            throw new BadCredentialsException("Invalid email or password");
-        } else {
-            User actualUser = user.get();
-            accessToken = jwtService.generateAccessToken(actualUser);
-            rawRefreshToken = UUID.randomUUID().toString();
-            String hashRefreshedToken = hashToken(rawRefreshToken);
+        String accessToken = jwtService.generateAccessToken(actualUser);
+        String rawRefreshToken = UUID.randomUUID().toString();
+        String hashedRefreshToken = hashToken(rawRefreshToken);
 
-            RefreshToken refreshToken = RefreshToken.builder()
-                    .user(actualUser)
-                    .tokenHash(hashRefreshedToken)
-                    .deviceInfo(deviceInfo)
-                    .ipAddress(ipAddress)
-                    .expiresAt(LocalDateTime.now().plusDays(jwtProperties.getRefreshTokenExpiryDays()))
-                    .isRevoked(false)
-                    .build();
+        RefreshToken refreshToken = RefreshToken.builder()
+                .user(actualUser)
+                .tokenHash(hashedRefreshToken)
+                .deviceInfo(deviceInfo)
+                .ipAddress(ipAddress)
+                .expiresAt(LocalDateTime.now().plusDays(jwtProperties.getRefreshTokenExpiryDays()))
+                .isRevoked(false)
+                .build();
 
-            refreshTokenRepository.save(refreshToken);
+        RefreshToken savedToken = refreshTokenRepository.save(refreshToken);
 
-        }
+        Session session = new Session();
+        session.setUser(actualUser);
+        session.setRefreshToken(savedToken);
+        session.setUserAgent(deviceInfo);
+        session.setIpAddress(ipAddress);
+        session.setLastActiveAt(LocalDateTime.now());
+        session.setCreatedAt(LocalDateTime.now());
+        sessionRepository.save(session);
 
         return new LoginResponse(
                 accessToken,
@@ -111,25 +127,18 @@ public class AuthService {
                 jwtProperties.getAccessTokenExpiryMs() / 1000);
     }
 
-    private String hashToken(String token) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hashBytes = digest.digest(token.getBytes(StandardCharsets.UTF_8));
-            String hashString = Base64.getEncoder().encodeToString(hashBytes);
-            return hashString;
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
-    }
-
     public LoginResponse refreshToken(RefreshRequest request) {
         String hashedRefreshToken = hashToken(request.refreshToken());
-        Optional<RefreshToken> token = refreshTokenRepository.findByTokenHash(hashedRefreshToken);
-        if (token.isEmpty() || token.get().getIsRevoked() || token.get().getExpiresAt().isBefore(LocalDateTime.now())
-                || !token.get().getUser().getIsActive()) {
+        RefreshToken token = refreshTokenRepository.findByTokenHash(hashedRefreshToken)
+                .orElseThrow(() -> new BadCredentialsException("Invalid or expired refresh token"));
+
+        if (Boolean.TRUE.equals(token.getIsRevoked())
+                || token.getExpiresAt().isBefore(LocalDateTime.now())
+                || !Boolean.TRUE.equals(token.getUser().getIsActive())) {
             throw new BadCredentialsException("Invalid or expired refresh token");
         }
-        User actualUser = token.get().getUser();
+
+        User actualUser = token.getUser();
         String accessToken = jwtService.generateAccessToken(actualUser);
 
         return new LoginResponse(
@@ -137,39 +146,40 @@ public class AuthService {
                 request.refreshToken(),
                 "Bearer",
                 jwtProperties.getAccessTokenExpiryMs() / 1000);
-
     }
 
     public void logout(String authHeader, LogoutRequest request) {
-        String token = authHeader.substring(7); // strip "Bearer "
+        if (authHeader == null || !authHeader.startsWith(SecurityHeaders.BEARER_PREFIX)) {
+            throw new BadCredentialsException("Missing or malformed Authorization header");
+        }
+
+        String token = authHeader.substring(SecurityHeaders.BEARER_PREFIX.length());
+        if (!jwtService.isTokenValid(token)) {
+            throw new BadCredentialsException("Invalid or expired access token");
+        }
 
         String jti = jwtService.extractJti(token);
         Date expiration = jwtService.getExpirationDate(token);
 
         long ttlSeconds = (expiration.getTime() - System.currentTimeMillis()) / 1000;
-
         if (ttlSeconds > 0) {
             tokenBlacklistService.blacklist(jti, ttlSeconds);
         }
 
-        // After the Redis blacklist block:
         String hashedRefreshToken = hashToken(request.refreshToken());
         refreshTokenRepository.findByTokenHash(hashedRefreshToken).ifPresent(rt -> {
             rt.setIsRevoked(true);
             refreshTokenRepository.save(rt);
         });
-
     }
 
     public void forgotPassword(ForgotPasswordRequest request) {
         Optional<User> userOpt = userRepository.findByEmail(request.email());
-
         if (userOpt.isEmpty()) {
-            return; // silent — don't reveal whether the email exists
+            return; // silent to prevent email enumeration
         }
 
         User user = userOpt.get();
-
         String rawToken = UUID.randomUUID().toString();
         String sessionTokenHash = hashToken(rawToken);
 
@@ -182,7 +192,6 @@ public class AuthService {
 
         passwordResetSessionRepository.save(session);
         emailService.sendPasswordResetEmail(user.getEmail(), rawToken);
-
     }
 
     public void resetPassword(ResetPasswordRequest request) {
@@ -192,7 +201,7 @@ public class AuthService {
                 .findBySessionTokenHash(sessionTokenHash)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid or expired reset token"));
 
-        if (session.getIsUsed()) {
+        if (Boolean.TRUE.equals(session.getIsUsed())) {
             throw new IllegalStateException("This reset link has already been used");
         }
 
@@ -202,11 +211,50 @@ public class AuthService {
 
         User user = session.getUser();
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setUpdatedAt(LocalDateTime.now());
         userRepository.save(user);
 
         session.setIsUsed(true);
         passwordResetSessionRepository.save(session);
 
+        // Revoke all active refresh tokens to force re-authentication on all devices (ADR-016)
+        List<RefreshToken> activeTokens = refreshTokenRepository.findByUserAndIsRevokedFalse(user);
+        for (RefreshToken activeToken : activeTokens) {
+            activeToken.setIsRevoked(true);
+        }
+        if (!activeTokens.isEmpty()) {
+            refreshTokenRepository.saveAll(activeTokens);
+        }
     }
 
+    public UserProfileResponse getCurrentUser(String userId) {
+        UUID id;
+        try {
+            id = UUID.fromString(userId);
+        } catch (IllegalArgumentException ex) {
+            throw new BadCredentialsException("Invalid user identifier");
+        }
+
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new BadCredentialsException("User not found"));
+
+        return new UserProfileResponse(
+                user.getId(),
+                user.getUsername(),
+                user.getEmail(),
+                user.getTenantId(),
+                user.getRole(),
+                Boolean.TRUE.equals(user.getIsEmailVerified()),
+                Boolean.TRUE.equals(user.getIsActive()));
+    }
+
+    private String hashToken(String token) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashBytes = digest.digest(token.getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(hashBytes);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
 }

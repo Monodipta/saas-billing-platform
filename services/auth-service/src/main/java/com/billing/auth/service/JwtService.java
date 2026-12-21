@@ -1,23 +1,18 @@
 package com.billing.auth.service;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-
-import javax.crypto.SecretKey;
 
 import org.springframework.stereotype.Service;
 
 import com.billing.auth.config.JwtProperties;
 import com.billing.auth.entity.User;
+import com.billing.shared.security.JwtClaimsUtil;
 
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -26,41 +21,29 @@ public class JwtService {
 
     private final JwtProperties jwtProperties;
 
-    private SecretKey getSigningKey() {
-        byte[] keyBytes = jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8);
-        return Keys.hmacShaKeyFor(keyBytes);
-    }
-
     private Map<String, Object> buildClaims(User user) {
         Map<String, Object> claims = new HashMap<>();
-        claims.put("userName", user.getUsername());
-        claims.put("role", user.getRole());
-        claims.put("tenantId", user.getTenantId());
-        claims.put("email", user.getEmail());
+        claims.put(JwtClaimsUtil.CLAIM_USERNAME, user.getUsername());
+        claims.put(JwtClaimsUtil.CLAIM_ROLE, user.getRole());
+        claims.put(JwtClaimsUtil.CLAIM_TENANT_ID, user.getTenantId());
+        claims.put(JwtClaimsUtil.CLAIM_EMAIL, user.getEmail());
         return claims;
     }
 
-    public String generateAccessToken(User userExists) {
-
-        Map<String, Object> claims = buildClaims(userExists);
-
+    public String generateAccessToken(User user) {
+        long now = System.currentTimeMillis();
         return Jwts.builder()
-                .claims(claims)
-                .subject(userExists.getId().toString())
+                .claims(buildClaims(user))
+                .subject(user.getId().toString())
                 .id(UUID.randomUUID().toString())
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + jwtProperties.getAccessTokenExpiryMs()))
-                .signWith(getSigningKey())
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + jwtProperties.getAccessTokenExpiryMs()))
+                .signWith(JwtClaimsUtil.buildSigningKey(jwtProperties.getSecret()))
                 .compact();
     }
 
     public Claims getClaims(String token) {
-        return Jwts.parser()
-                .verifyWith(getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-
+        return JwtClaimsUtil.parseClaims(token, jwtProperties.getSecret());
     }
 
     public String extractSubject(String token) {
@@ -68,11 +51,11 @@ public class JwtService {
     }
 
     public String extractJti(String token) {
-        return getClaims(token).getId();
+        return JwtClaimsUtil.extractJti(getClaims(token));
     }
 
     public String extractRole(String token) {
-        return getClaims(token).get("role", String.class);
+        return getClaims(token).get(JwtClaimsUtil.CLAIM_ROLE, String.class);
     }
 
     public Date getExpirationDate(String token) {
@@ -80,12 +63,6 @@ public class JwtService {
     }
 
     public boolean isTokenValid(String token) {
-        try {
-            getClaims(token);
-            return true;
-        } catch (JwtException | IllegalArgumentException e) {
-            return false;
-        }
+        return JwtClaimsUtil.isValid(token, jwtProperties.getSecret());
     }
-
 }

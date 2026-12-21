@@ -2,6 +2,8 @@ package com.billing.auth.controller;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -15,8 +17,9 @@ import com.billing.auth.dto.request.RefreshRequest;
 import com.billing.auth.dto.request.RegisterRequest;
 import com.billing.auth.dto.request.ResetPasswordRequest;
 import com.billing.auth.dto.response.LoginResponse;
-
+import com.billing.auth.dto.response.UserProfileResponse;
 import com.billing.auth.service.AuthService;
+import com.billing.shared.security.SecurityHeaders;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -53,7 +56,8 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(@RequestHeader("Authorization") String authHeader,
+    public ResponseEntity<Void> logout(
+            @RequestHeader(value = SecurityHeaders.AUTHORIZATION, required = false) String authHeader,
             @Valid @RequestBody LogoutRequest request) {
         authService.logout(authHeader, request);
         return ResponseEntity.noContent().build();
@@ -71,4 +75,9 @@ public class AuthController {
         return ResponseEntity.ok("Password has been reset successfully.");
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<UserProfileResponse> me(Authentication authentication) {
+        UserProfileResponse profile = authService.getCurrentUser(authentication.getName());
+        return ResponseEntity.ok(profile);
+    }
 }
