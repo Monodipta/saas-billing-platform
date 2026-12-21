@@ -86,6 +86,6 @@ See [Project Guide](./docs/PROJECT_GUIDE.md) for full setup instructions.
 - [x] `invoice-service` (with Billing Saga) — idempotent invoice generation, OpenPDF export, `@LoadBalanced` service calls, persisted Saga orchestrator, unit tests
 - [x] `payment-service` — idempotent charge endpoint, constant-time HMAC-SHA256 webhook verifier, duplicate webhook protection (100× test), Kafka `payment-events` producer
 - [x] `notification-service` (Python/FastAPI) — Kafka consumer for `billing-events` & `payment-events`, idempotent PostgreSQL log, REST API, unit tests
-- [ ] `frontend` (React 19 admin dashboard)
+- [x] `frontend` (React 19 admin dashboard) — polished SaaS console with Recharts, Redux Toolkit, one-click demo login, plan versioning, Saga trigger & PDF export
 - [ ] One-command `docker compose up` with demo seed data
 - [ ] Formal GitHub repo polish & load testing suite
