@@ -397,7 +397,7 @@ services:
       DB_NAME: ${DB_NAME:-billing_platform}
       DB_USER: ${DB_USER:-billing_user}
       DB_PASSWORD: ${DB_PASSWORD:-rootpassword}
-    restart: "no"
+    restart: "on-failure"
 
 volumes:
   postgres_data:

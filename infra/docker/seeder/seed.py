@@ -1,11 +1,13 @@
-"""Idempotent end-to-end demo data seeder executed automatically on `docker compose up`."""
+"""Idempotent end-to-end demo data seeder executed automatically on `docker compose up`.
+
+Uses retry + backoff on every call so cold JVM / Eureka startup never leaves the dashboard empty.
+"""
 
 import hashlib
 import hmac
 import json
 import os
 import time
-import uuid
 from datetime import datetime, timezone
 
 import psycopg2
@@ -22,11 +24,33 @@ DB_USER = os.getenv("DB_USER", "billing_user")
 DB_PASS = os.getenv("DB_PASSWORD", "rootpassword")
 
 
-def wait_for_service(url: str, name: str, timeout: int = 180) -> None:
+def req_with_retry(method: str, url: str, retries: int = 10, timeout: int = 30,
+                   allow_statuses=(), **kwargs) -> requests.Response:
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            r = requests.request(method, url, timeout=timeout, **kwargs)
+            if r.status_code in allow_statuses or (200 <= r.status_code < 300):
+                return r
+            if r.status_code in (404, 500, 502, 503, 504) and attempt < retries:
+                print(f"[seeder] {method} {url} -> {r.status_code} (attempt {attempt}/{retries}), retrying...")
+                time.sleep(3)
+                continue
+            r.raise_for_status()
+            return r
+        except Exception as exc:
+            last_err = exc
+            if attempt < retries:
+                print(f"[seeder] {method} {url} error ({exc}) (attempt {attempt}/{retries}), retrying...")
+                time.sleep(3)
+    raise RuntimeError(f"Failed {method} {url} after {retries} attempts: {last_err}")
+
+
+def wait_for_service(url: str, name: str, timeout: int = 240) -> None:
     start = time.time()
     while time.time() - start < timeout:
         try:
-            r = requests.get(url, timeout=5)
+            r = requests.get(url, timeout=8)
             if r.status_code == 200:
                 print(f"[seeder] {name} is UP")
                 return
@@ -37,8 +61,10 @@ def wait_for_service(url: str, name: str, timeout: int = 180) -> None:
 
 
 def register_user(username: str, email: str, password: str, tenant_id: str, role: str) -> None:
-    r = requests.post(
+    r = req_with_retry(
+        "POST",
         f"{GATEWAY}/api/auth/register",
+        allow_statuses=(200, 201, 409),
         json={
             "username": username,
             "email": email,
@@ -46,50 +72,53 @@ def register_user(username: str, email: str, password: str, tenant_id: str, role
             "tenantId": tenant_id,
             "role": role,
         },
-        timeout=30,
     )
     if r.status_code in (200, 201):
         print(f"[seeder] Registered user {email} ({role})")
-    elif r.status_code == 409:
-        print(f"[seeder] User {email} already exists")
     else:
-        print(f"[seeder] Register {email} returned {r.status_code}: {r.text}")
+        print(f"[seeder] User {email} already exists")
 
 
 def login(email: str, password: str) -> str:
-    r = requests.post(
+    r = req_with_retry(
+        "POST",
         f"{GATEWAY}/api/auth/login",
         json={"email": email, "password": password},
-        timeout=30,
     )
-    r.raise_for_status()
     return r.json()["accessToken"]
 
 
 def seed_tenants_table() -> None:
-    with psycopg2.connect(host=DB_HOST, port=DB_PORT, dbname=DB_NAME, user=DB_USER, password=DB_PASS) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO billing.tenants (id, name, slug, contact_email, status)
-                VALUES
-                    ('platform', 'LedgerFlow Platform HQ', 'platform-hq', 'admin@ledgerflow.io', 'ACTIVE'),
-                    ('tenant-acme', 'Acme Cloud Corp', 'acme-cloud', 'billing@acme.io', 'ACTIVE'),
-                    ('tenant-nova', 'Nova Analytics Inc', 'nova-analytics', 'finance@nova.ai', 'ACTIVE'),
-                    ('tenant-orion', 'Orion DevTools Ltd', 'orion-devtools', 'ops@orion.dev', 'ACTIVE')
-                ON CONFLICT (id) DO NOTHING;
-                """
-            )
-        conn.commit()
-    print("[seeder] Tenant metadata ensured")
+    for attempt in range(1, 10):
+        try:
+            with psycopg2.connect(host=DB_HOST, port=DB_PORT, dbname=DB_NAME, user=DB_USER, password=DB_PASS) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO billing.tenants (id, name, slug, contact_email, status)
+                        VALUES
+                            ('platform', 'LedgerFlow Platform HQ', 'platform-hq', 'admin@ledgerflow.io', 'ACTIVE'),
+                            ('tenant-acme', 'Acme Cloud Corp', 'acme-cloud', 'billing@acme.io', 'ACTIVE'),
+                            ('tenant-nova', 'Nova Analytics Inc', 'nova-analytics', 'finance@nova.ai', 'ACTIVE'),
+                            ('tenant-orion', 'Orion DevTools Ltd', 'orion-devtools', 'ops@orion.dev', 'ACTIVE')
+                        ON CONFLICT (id) DO NOTHING;
+                        """
+                    )
+                conn.commit()
+            print("[seeder] Tenant metadata ensured")
+            return
+        except Exception as exc:
+            print(f"[seeder] Tenant seed attempt {attempt} failed: {exc}; retrying...")
+            time.sleep(3)
+    raise RuntimeError("Could not seed billing.tenants table")
 
 
 def ensure_plan(admin_headers: dict, payload: dict, existing_by_code: dict) -> dict:
     code = payload["code"]
     if code in existing_by_code:
+        print(f"[seeder] Plan {code} already exists")
         return existing_by_code[code]
-    r = requests.post(f"{GATEWAY}/api/admin/plans", headers=admin_headers, json=payload, timeout=10)
-    r.raise_for_status()
+    r = req_with_retry("POST", f"{GATEWAY}/api/admin/plans", headers=admin_headers, json=payload)
     plan = r.json()
     existing_by_code[code] = plan
     print(f"[seeder] Created plan {code}")
@@ -98,19 +127,16 @@ def ensure_plan(admin_headers: dict, payload: dict, existing_by_code: dict) -> d
 
 def ensure_subscription(tenant_token: str, plan_id: str, trial_days: int) -> dict:
     headers = {"Authorization": f"Bearer {tenant_token}"}
-    r = requests.get(f"{GATEWAY}/api/subscriptions", headers=headers, timeout=10)
-    r.raise_for_status()
-    existing = r.json()
+    existing = req_with_retry("GET", f"{GATEWAY}/api/subscriptions", headers=headers).json()
     if existing:
+        print(f"[seeder] Subscription already exists for {existing[0]['tenantId']} ({existing[0]['planCode']})")
         return existing[0]
-    cr = requests.post(
+    sub = req_with_retry(
+        "POST",
         f"{GATEWAY}/api/subscriptions",
         headers=headers,
         json={"planId": plan_id, "trialDays": trial_days},
-        timeout=10,
-    )
-    cr.raise_for_status()
-    sub = cr.json()
+    ).json()
     print(f"[seeder] Created subscription {sub['id']} ({sub['tenantId']} -> {sub['planCode']})")
     return sub
 
@@ -124,7 +150,7 @@ def emit_usage(tenant_id: str, metric: str, quantity: int, cycle: str, event_id:
         "billingCycle": cycle,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
-    requests.post(f"{USAGE_URL}/internal/usage/events", json=payload, timeout=10)
+    req_with_retry("POST", f"{USAGE_URL}/internal/usage/events", allow_statuses=(200, 202), json=payload)
 
 
 def send_signed_webhook(webhook_event_id: str, event_type: str, invoice: dict) -> None:
@@ -140,11 +166,11 @@ def send_signed_webhook(webhook_event_id: str, event_type: str, invoice: dict) -
         }
     )
     sig = hmac.new(WEBHOOK_SECRET.encode("utf-8"), body.encode("utf-8"), hashlib.sha256).hexdigest()
-    requests.post(
+    req_with_retry(
+        "POST",
         f"{GATEWAY}/api/webhooks/payment",
         data=body,
         headers={"Content-Type": "application/json", "X-Webhook-Signature": f"sha256={sig}"},
-        timeout=10,
     )
 
 
@@ -158,9 +184,8 @@ def main() -> None:
     wait_for_service("http://payment-service:8084/actuator/health", "payment-service")
     wait_for_service("http://notification-service:8086/health", "notification-service")
 
-    # Wait briefly for Eureka registry propagation so Gateway lb:// routes are ready
-    print("[seeder] Allowing Eureka registry sync (12s)...")
-    time.sleep(12)
+    print("[seeder] Allowing Eureka registry sync (15s)...")
+    time.sleep(15)
 
     seed_tenants_table()
 
@@ -178,7 +203,7 @@ def main() -> None:
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     # 2. Seed plans
-    plans_list = requests.get(f"{GATEWAY}/api/plans", headers=admin_headers, timeout=10).json()
+    plans_list = req_with_retry("GET", f"{GATEWAY}/api/plans", headers=admin_headers).json()
     plans_by_code = {p["code"]: p for p in plans_list}
 
     starter = ensure_plan(
@@ -218,7 +243,7 @@ def main() -> None:
         {
             "code": "ENTERPRISE",
             "name": "Enterprise",
-            "description": "Dedicated throughput, custom SLAs, and priority Saga recovery.",
+            "description": "Dedicated throughput, custom SLAs, and priority support.",
             "priceCents": 29900,
             "billingInterval": "MONTHLY",
             "includedApiCalls": 1000000,
@@ -250,20 +275,25 @@ def main() -> None:
     emit_usage("tenant-orion", "active_seats", 3, current_cycle, "seed-orion-seat-1")
 
     time.sleep(3)
-    requests.post(f"{USAGE_URL}/internal/usage/flush", timeout=10)
+    req_with_retry("POST", f"{USAGE_URL}/internal/usage/flush", allow_statuses=(200,))
 
-    # 5. Seed historical invoices & Billing Sagas (idempotent per tenant + cycle)
+    # 5. Seed rich multi-month historical invoices & Billing Sagas (idempotent per tenant + cycle)
     seed_invoices = [
+        (acme_sub, "2026-08", 74000, 62, False),
+        (acme_sub, "2026-09", 88000, 71, False),
         (acme_sub, "2026-10", 92000, 74, False),
         (acme_sub, "2026-11", 112500, 108, False),
+        (nova_sub, "2026-08", 290000, 180, False),
+        (nova_sub, "2026-09", 340000, 200, False),
         (nova_sub, "2026-10", 380000, 220, False),
         (nova_sub, "2026-11", 1045000, 520, False),
-        (orion_sub, "2026-11", 28000, 29, True),  # demonstrates Saga compensation!
+        (orion_sub, "2026-11", 28000, 29, True),  # demonstrates failed payment recovery
     ]
 
     last_acme_inv = None
     for sub, cycle, api_calls, storage_gb, fail_payment in seed_invoices:
-        r = requests.post(
+        inv = req_with_retry(
+            "POST",
             f"{GATEWAY}/api/invoices/generate",
             headers=admin_headers,
             json={
@@ -281,21 +311,18 @@ def main() -> None:
                 "triggerPayment": True,
                 "simulatePaymentFailure": fail_payment,
             },
-            timeout=15,
-        )
-        if r.status_code in (200, 201):
-            inv = r.json()
-            if sub["tenantId"] == "tenant-acme":
-                last_acme_inv = inv
-            print(f"[seeder] Ensured invoice {inv['invoiceNumber']} ({cycle}, fail={fail_payment})")
+        ).json()
+        if sub["tenantId"] == "tenant-acme":
+            last_acme_inv = inv
+        print(f"[seeder] Ensured invoice {inv['invoiceNumber']} ({cycle}, fail={fail_payment})")
 
-    # 6. Seed one verified HMAC webhook delivery (and send a duplicate to prove replay safety!)
+    # 6. Seed one verified HMAC webhook delivery (and replay duplicate to prove idempotency!)
     if last_acme_inv:
         send_signed_webhook("wh-seed-acme-001", "payment.succeeded", last_acme_inv)
-        send_signed_webhook("wh-seed-acme-001", "payment.succeeded", last_acme_inv)  # ignored duplicate!
+        send_signed_webhook("wh-seed-acme-001", "payment.succeeded", last_acme_inv)
         print("[seeder] Verified HMAC webhook + duplicate replay ignored")
 
-    print("[seeder] ✅ Complete! Demo logins:")
+    print("[seeder] Complete! Demo logins:")
     print("[seeder]    Platform Admin : admin@ledgerflow.io / Admin@1234")
     print("[seeder]    Tenant Admin   : billing@acme.io     / Tenant@1234")
     print("[seeder]    Frontend UI    : http://localhost:5173")
