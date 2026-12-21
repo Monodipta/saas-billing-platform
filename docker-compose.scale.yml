@@ -1,0 +1,24 @@
+# Horizontal scaling override for load balancing with Eureka + Spring Cloud LoadBalancer.
+# Removes fixed host port bindings on stateless services so multiple replicas can run simultaneously.
+#
+# Example (scales billing to 3 replicas, auth/payment/usage/invoice to 2 replicas):
+#   docker compose -f docker-compose.yml -f docker-compose.scale.yml up --build -d \
+#     --scale billing-service=3 --scale auth-service=2 --scale usage-aggregator=2 \
+#     --scale invoice-service=2 --scale payment-service=2
+
+services:
+  auth-service:
+    container_name: null
+    ports: []
+
+  billing-service:
+    ports: []
+
+  usage-aggregator:
+    ports: []
+
+  invoice-service:
+    ports: []
+
+  payment-service:
+    ports: []

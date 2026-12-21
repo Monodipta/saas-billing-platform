@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  java-services:
+    name: Java Multi-Module Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run Maven unit & smoke tests
+        run: mvn -B test
+
+  notification-service:
+    name: Python Notification Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Byte-compile & run unit tests
+        run: |
+          python -m py_compile services/notification-service/app/*.py
+          PYTHONPATH=services/notification-service python -m unittest discover -s services/notification-service/tests -v
+
+  frontend:
+    name: React Dashboard Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run build

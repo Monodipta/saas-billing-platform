@@ -884,3 +884,16 @@ Coordinate cross-service billing transactions across `invoice-service`, `payment
 - Implement `services/notification-service` in Python 3.12 + FastAPI consuming `billing-events` and `payment-events` using `kafka-python-ng` in a resilient background daemon thread with automatic retry on broker restarts.
 - Persist notifications into `notification.notification_log` with `event_id UNIQUE` and `INSERT ... ON CONFLICT (event_id) DO NOTHING` so Kafka replays never duplicate notifications.
 - Expose tenant-scoped `GET /api/notifications` (and `all=true` for `PLATFORM_ADMIN`) so the Admin Dashboard displays live billing alerts.
+
+---
+
+## ADR-040 — One-Command Docker Compose with Portable Volumes & Idempotent Seeder
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+- Replace machine-specific host bind mounts (`D:/DockerVolumes/...`) with portable Docker named volumes (`postgres_data`, `redis_data`, `kafka_data`, `zookeeper_data`, `zookeeper_logs`).
+- Wire `discovery-server`, `api-gateway`, all 6 backend microservices, `frontend` (Nginx reverse proxy), `kafka-init`, and a one-shot idempotent Python `seeder` into a single `docker-compose.yml` so `docker compose up --build -d` launches the entire populated platform.
+- Pre-create all service schemas via `infra/docker/postgres/init.sql` to avoid cold-start schema race conditions.
+- Seed data **through real service APIs, Kafka, and HMAC-signed webhooks** (never raw password hashes) so startup doubles as an end-to-end smoke check.
