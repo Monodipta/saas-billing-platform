@@ -824,3 +824,19 @@ Coordinate cross-service billing transactions across `invoice-service`, `payment
 ### Reasoning
 - Each microservice owns its own PostgreSQL schema — ACID transactions cannot span services.
 - Sagas with idempotent events and compensating actions guarantee eventual consistency even when downstream steps fail or retry.
+
+---
+
+## ADR-036 — Atomic Redis `SET NX` Dedup & Non-Blocking `SCAN` Flush in Usage Aggregator
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+- Use `SET dedup:usage:{eventId} 1 NX EX 7d` (`setIfAbsent`) instead of separate `SISMEMBER` + `SADD` commands so deduplication is race-free even with multiple aggregator instances sharing a Kafka consumer group.
+- Use manual Kafka offset acknowledgment (`ack-mode: manual_immediate`); if Redis `INCRBY` fails, delete the dedup key so redelivery retries cleanly. Malformed poison-pill messages are logged and acked so they never block a partition.
+- Flush Redis counters to `usage.usage_totals` using non-blocking Redis `SCAN` (never `KEYS *`) and `ON CONFLICT ... DO UPDATE SET total_quantity = GREATEST(...)` so flushes never regress totals or stall Redis.
+
+### Reasoning
+- Separate check-then-set creates a TOCTOU race under concurrent consumers.
+- `GREATEST(...)` guarantees monotonic durability even during replays or overlapping flushes.
