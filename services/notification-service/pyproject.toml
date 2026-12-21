@@ -1,0 +1,12 @@
+[project]
+name = "notification-service"
+version = "1.0.0"
+description = "Polyglot Python/FastAPI Kafka consumer and mock notification delivery service"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "kafka-python-ng>=2.2.3",
+    "psycopg2-binary>=2.9.10",
+    "pydantic>=2.10.0",
+]

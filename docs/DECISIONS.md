@@ -872,3 +872,15 @@ Coordinate cross-service billing transactions across `invoice-service`, `payment
   - `payment.payments.idempotency_key` (`UNIQUE`) prevents double-charging on repeated charge RPCs.
   - `payment.webhook_events.webhook_event_id` (`UNIQUE`) ignores duplicate webhook deliveries while still returning `200 OK` (`duplicate: true`) so providers stop retrying.
 - Publish `payment.succeeded` / `payment.failed` events to Kafka topic `payment-events`, driving Saga completion in `invoice-service` and state transitions/compensation in `billing-service`.
+
+---
+
+## ADR-039 — Polyglot Notification Service (Python / FastAPI) with Idempotent Event Log
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+- Implement `services/notification-service` in Python 3.12 + FastAPI consuming `billing-events` and `payment-events` using `kafka-python-ng` in a resilient background daemon thread with automatic retry on broker restarts.
+- Persist notifications into `notification.notification_log` with `event_id UNIQUE` and `INSERT ... ON CONFLICT (event_id) DO NOTHING` so Kafka replays never duplicate notifications.
+- Expose tenant-scoped `GET /api/notifications` (and `all=true` for `PLATFORM_ADMIN`) so the Admin Dashboard displays live billing alerts.
