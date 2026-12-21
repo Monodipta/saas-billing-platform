@@ -732,3 +732,59 @@ Implemented a secure password reset flow using session tokens sent via email, ra
 - Requires a configured SMTP server to send emails.
 - The `is_used` flag prevents token reuse (replay attacks).
 - The 15-minute expiry window limits the time an intercepted email could be exploited.
+
+---
+
+## ADR-031 — Service Discovery: Netflix Eureka Server
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+Introduce a dedicated `services/discovery-server` module running Netflix Eureka on port `8761`. All Java microservices register with Eureka so callers resolve logical service names instead of hardcoded hostnames/ports.
+
+### Reasoning
+- Decouples services from static host/port addresses — critical when scaling horizontally with multiple instances behind Docker Compose or Kubernetes.
+- Gives a single live dashboard (`http://localhost:8761`) to verify health and registration status of every service during demos and interviews.
+- `enable-self-preservation: false` in local/Docker dev ensures stopped instances are evicted promptly (within 5s).
+
+### Consequences
+- Each Spring Boot service includes `spring-cloud-starter-netflix-eureka-client`.
+- Local unit runs default `EUREKA_ENABLED=false` so services/tests can run standalone without requiring the registry; `docker-compose.yml` sets `EUREKA_ENABLED=true`.
+
+---
+
+## ADR-032 — Client-Side Load Balancing via Spring Cloud LoadBalancer
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+Configure Spring Cloud Gateway routes using `lb://<service-name>` URIs backed by **Spring Cloud LoadBalancer** (replacing deprecated Netflix Ribbon).
+
+### Reasoning
+- Automatically distributes incoming requests across all healthy instances registered in Eureka for `auth-service`, `billing-service`, `invoice-service`, and `payment-service`.
+- Allows scaling any Java service horizontally (e.g., `docker compose up --scale billing-service=3`) with zero Gateway config changes.
+- Non-JVM `notification-service` (Python/FastAPI) uses a configurable direct URI (`NOTIFICATION_SERVICE_URI`) since it is primarily a Kafka consumer.
+
+---
+
+## ADR-033 — Reactive Gateway Security: JWT Verification, Redis Blacklist, Header Spoofing Protection & Correlation IDs
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+Implement two ordered WebFlux `GlobalFilter`s in `services/api-gateway`:
+1. `CorrelationIdFilter` (order `-200`): propagates or generates `X-Correlation-ID` on both downstream requests and client responses.
+2. `JwtAuthAndTenantFilter` (order `-100`):
+   - Validates HS256 JWTs using the shared `JwtClaimsUtil`.
+   - Checks `blacklist:jti:<jti>` via `ReactiveStringRedisTemplate` (non-blocking on Netty event loop; **fails closed** by default if Redis is unavailable).
+   - Enforces coarse RBAC on `/api/admin/**` (`PLATFORM_ADMIN` only).
+   - **Strips** any client-supplied `X-Tenant-ID`, `X-User-ID`, and `X-User-Role` headers before setting verified values from the JWT.
+   - Bypasses JWT for explicit public auth endpoints, actuator health, and `/api/webhooks/**` (webhooks verify HMAC-SHA256 signatures instead).
+
+### Reasoning
+- Blocking Redis calls inside WebFlux would stall Netty event loop threads; reactive Redis keeps latency low under load.
+- Stripping incoming identity headers prevents header-spoofing attacks if a client sends a forged `X-Tenant-ID`.
+- Fail-closed blacklist behavior guarantees logged-out tokens are never accepted silently during a Redis outage.

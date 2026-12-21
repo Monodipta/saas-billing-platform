@@ -1,0 +1,84 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:rootpassword}
+  cloud:
+    loadbalancer:
+      ribbon:
+        enabled: false
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns:
+              - "http://localhost:5173"
+              - "http://localhost:3000"
+              - "http://127.0.0.1:5173"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            exposedHeaders:
+              - X-Correlation-ID
+            allowCredentials: true
+      routes:
+        - id: auth-service
+          uri: ${AUTH_SERVICE_URI:lb://auth-service}
+          predicates:
+            - Path=/api/auth/**
+
+        - id: billing-service
+          uri: ${BILLING_SERVICE_URI:lb://billing-service}
+          predicates:
+            - Path=/api/plans/**,/api/subscriptions/**,/api/usage/**,/api/admin/**
+
+        - id: invoice-service
+          uri: ${INVOICE_SERVICE_URI:lb://invoice-service}
+          predicates:
+            - Path=/api/invoices/**,/api/sagas/**
+
+        - id: payment-service
+          uri: ${PAYMENT_SERVICE_URI:lb://payment-service}
+          predicates:
+            - Path=/api/payments/**,/api/webhooks/**
+
+        - id: notification-service
+          uri: ${NOTIFICATION_SERVICE_URI:http://localhost:8086}
+          predicates:
+            - Path=/api/notifications/**
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always
+
+app:
+  gateway:
+    jwt-secret: ${JWT_SECRET:3cfa76ef14937c1c0ea519f8fc057a80fcd04a7420f8e8bcd0a7567c272e007b}
+    blacklist-prefix: blacklist:jti:
+    redis-fail-open: ${REDIS_FAIL_OPEN:false}

@@ -14,6 +14,8 @@ on how internal billing engines work at companies like Stripe Billing and Charge
 | Document | Description |
 |---|---|
 | [Architecture](./docs/ARCHITECTURE.md) | System design, service responsibilities, data flows |
+| [Data Model](./docs/DATA_MODEL.md) | PostgreSQL schemas, Redis key design, ERDs |
+| [ADRs / Decisions](./docs/DECISIONS.md) | Architecture Decision Records (ADR-001 through ADR-033) |
 | [Project Guide](./docs/PROJECT_GUIDE.md) | Build order, folder structure, git strategy, local dev setup |
 | [PRD](./docs/PRD_SaaS_Billing_Platform.md) | Product requirements, goals, target metrics |
 | [Architecture Diagram](./docs/architecture-diagram.png) | Visual service communication map |
@@ -25,16 +27,16 @@ on how internal billing engines work at companies like Stripe Billing and Charge
 | Layer | Technology |
 |---|---|
 | Language | Java 21 |
-| Framework | Spring Boot 3.x, Spring Cloud Gateway |
+| Framework | Spring Boot 3.3.1, Spring Cloud 2023.0.3 |
+| Service Discovery & LB | Netflix Eureka, Spring Cloud Gateway, Spring Cloud LoadBalancer |
 | Build | Maven (multi-module) |
-| Messaging | Apache Kafka + Avro schemas |
-| Caching | Redis |
-| Database | PostgreSQL |
-| Service-to-service | gRPC (Invoice ↔ Aggregator) |
-| Notification service | Python 3.11 / FastAPI |
+| Messaging | Apache Kafka (event-driven + Saga pattern) |
+| Caching | Redis (JWT blacklist, hot usage totals, deduplication) |
+| Database | PostgreSQL 16 (schema-per-service, Flyway migrations) |
+| Service-to-service | REST (`lb://`), gRPC / internal contracts, Kafka events |
+| Notification service | Python 3.11+ / FastAPI |
 | Frontend | React 19, Redux Toolkit, Vite |
-| Containers | Docker, Docker Compose |
-| Orchestration | Kubernetes + Helm (Phase 7) |
+| Containers | Docker, Docker Compose (one-command startup + seed data) |
 
 ---
 
@@ -42,13 +44,14 @@ on how internal billing engines work at companies like Stripe Billing and Charge
 
 | Service | Port | Responsibility |
 |---|---|---|
-| API Gateway | 8080 | JWT validation, routing, rate limiting |
-| Auth Service | 8085 | Login, registration, JWT signing |
-| Billing Service | 8081 | Plans, subscriptions, state machine |
-| Usage Aggregator | 8083 | Kafka consumer, Redis + PostgreSQL writer |
-| Invoice Service | 8082 | Cycle-close job, PDF invoice generation |
-| Payment Service | 8084 | Mock gateway, idempotent webhook handler |
-| Notification Service | 8086 | Billing event consumer, mock email delivery |
+| Discovery Server (Eureka) | 8761 | Dynamic service registry for all Java microservices |
+| API Gateway | 8080 | Reactive JWT + Redis blacklist validation, RBAC, correlation IDs, `lb://` routing |
+| Auth Service | 8085 | Login, registration, JWT signing, refresh tokens, sessions, logout blacklist |
+| Billing Service | 8081 | Plans, versioning, subscriptions, state machine, audit log, usage reads |
+| Usage Aggregator | 8083 | Kafka consumer, Redis dedup + `INCRBY`, periodic PostgreSQL flush |
+| Invoice Service | 8082 | Idempotent cycle-close job, PDF generation, Billing Saga orchestrator |
+| Payment Service | 8084 | Mock gateway, HMAC-verified idempotent webhook handler, retries |
+| Notification Service | 8086 | Kafka billing/payment event consumer, mock email delivery |
 | Frontend | 5173 | Admin dashboard (React) |
 
 ---
@@ -57,20 +60,14 @@ on how internal billing engines work at companies like Stripe Billing and Charge
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/YOUR_USERNAME/saas-billing-platform.git
+git clone https://github.com/Monodipta/saas-billing-platform.git
 cd saas-billing-platform
 
-# 2. Copy environment config
-cp .env.example .env
+# 2. Run unit tests across built modules
+mvn test -pl shared,services/discovery-server,services/auth-service,services/api-gateway
 
-# 3. Start infrastructure
-docker-compose up -d postgres redis kafka zookeeper
-
-# 4. Build all Java services
-mvn clean install -DskipTests
-
-# 5. Run a service
-mvn spring-boot:run -pl services/api-gateway
+# 3. Start full infrastructure (or full stack once Docker Compose module is complete)
+docker compose up -d postgres redis kafka zookeeper
 ```
 
 See [Project Guide](./docs/PROJECT_GUIDE.md) for full setup instructions.
@@ -79,4 +76,16 @@ See [Project Guide](./docs/PROJECT_GUIDE.md) for full setup instructions.
 
 ## Status
 
-🚧 **In Development** — Phase 0: Project bootstrap complete.
+🚧 **In Development** — Build Progress:
+- [x] `shared` — JWT claim utils, header constants, `TenantContext`, `ApiErrorResponse`, exceptions
+- [x] `auth-service` — hardened auth flows, session persistence, `/me`, Eureka client, Dockerfile, unit tests
+- [x] `discovery-server` — Netflix Eureka server (`:8761`), health check, Dockerfile
+- [x] `api-gateway` — Spring Cloud Gateway + LoadBalancer (`lb://`), reactive JWT + Redis blacklist, RBAC, CORS, correlation IDs, unit tests
+- [ ] `billing-service`
+- [ ] `usage-aggregator`
+- [ ] `invoice-service` (with Billing Saga)
+- [ ] `payment-service`
+- [ ] `notification-service` (Python/FastAPI)
+- [ ] `frontend` (React 19 admin dashboard)
+- [ ] One-command `docker compose up` with demo seed data
+- [ ] Formal GitHub repo polish & load testing suite
