@@ -840,3 +840,21 @@ Coordinate cross-service billing transactions across `invoice-service`, `payment
 ### Reasoning
 - Separate check-then-set creates a TOCTOU race under concurrent consumers.
 - `GREATEST(...)` guarantees monotonic durability even during replays or overlapping flushes.
+
+---
+
+## ADR-037 — Orchestrated Billing Cycle Saga, `@LoadBalanced` RPC & OpenPDF Invoicing
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+- `invoice-service` owns the `invoice.saga_instances` state machine (`STARTED → INVOICE_CREATED → PAYMENT_REQUESTED → COMPLETED / FAILED_COMPENSATED`).
+- Enforces **DB-level invoice idempotency** with `UNIQUE (tenant_id, billing_cycle)` on `invoice.invoices` plus a pre-flight lookup returning the existing invoice cleanly on repeat runs.
+- Calls `usage-aggregator` and `payment-service` using a `@LoadBalanced RestTemplate` resolved via **Eureka + Spring Cloud LoadBalancer**.
+- Uses **OpenPDF** (`com.github.librepdf:openpdf:2.0.2`) to render downloadable A4 PDF invoices at `GET /api/invoices/{id}/pdf`.
+- Also fixed a YAML syntax bug in `services/api-gateway/src/main/resources/application.yml` by quoting `"blacklist:jti:"` (trailing colon in an unquoted YAML scalar).
+
+### Reasoning
+- Persisting every Saga step makes distributed billing failures auditable and explainable in both the React Admin Dashboard and interviews.
+- OpenPDF provides a lightweight, license-friendly PDF engine with zero external binary dependencies.
