@@ -15,7 +15,7 @@ on how internal billing engines work at companies like Stripe Billing and Charge
 |---|---|
 | [Architecture](./docs/ARCHITECTURE.md) | System design, service responsibilities, data flows |
 | [Data Model](./docs/DATA_MODEL.md) | PostgreSQL schemas, Redis key design, ERDs |
-| [ADRs / Decisions](./docs/DECISIONS.md) | Architecture Decision Records (ADR-001 through ADR-033) |
+| [ADRs / Decisions](./docs/DECISIONS.md) | Architecture Decision Records (ADR-001 through ADR-035) |
 | [Project Guide](./docs/PROJECT_GUIDE.md) | Build order, folder structure, git strategy, local dev setup |
 | [PRD](./docs/PRD_SaaS_Billing_Platform.md) | Product requirements, goals, target metrics |
 | [Architecture Diagram](./docs/architecture-diagram.png) | Visual service communication map |
@@ -81,7 +81,7 @@ See [Project Guide](./docs/PROJECT_GUIDE.md) for full setup instructions.
 - [x] `auth-service` — hardened auth flows, session persistence, `/me`, Eureka client, Dockerfile, unit tests
 - [x] `discovery-server` — Netflix Eureka server (`:8761`), health check, Dockerfile
 - [x] `api-gateway` — Spring Cloud Gateway + LoadBalancer (`lb://`), reactive JWT + Redis blacklist, RBAC, CORS, correlation IDs, unit tests
-- [ ] `billing-service`
+- [x] `billing-service` — immutable plan versioning, subscription state machine, proration, append-only audit log, Kafka Saga participant, Redis usage reads, unit tests
 - [ ] `usage-aggregator`
 - [ ] `invoice-service` (with Billing Saga)
 - [ ] `payment-service`

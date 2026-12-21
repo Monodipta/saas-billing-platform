@@ -788,3 +788,39 @@ Implement two ordered WebFlux `GlobalFilter`s in `services/api-gateway`:
 - Blocking Redis calls inside WebFlux would stall Netty event loop threads; reactive Redis keeps latency low under load.
 - Stripping incoming identity headers prevents header-spoofing attacks if a client sends a forged `X-Tenant-ID`.
 - Fail-closed blacklist behavior guarantees logged-out tokens are never accepted silently during a Redis outage.
+
+---
+
+## ADR-034 — Immutable Plan Versioning & Optimistic Locking on Subscriptions
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+- Updating a plan never overwrites existing pricing/quotas in place. Instead, `PlanService.updatePlan(...)` creates a new immutable `billing.plan_versions` row and increments `plans.current_version`. Existing subscriptions remain pinned to their subscribed `plan_version` until upgrade or renewal.
+- `billing.subscriptions` carries a JPA `@Version` column for optimistic locking, preventing lost updates during concurrent upgrade/cancel/payment-retry transitions.
+- Every state change writes an append-only row to `billing.audit_logs`.
+
+### Reasoning
+- Protects existing customers from unexpected retroactive price changes (FR2).
+- Optimistic locking prevents race conditions without holding heavyweight database locks across requests.
+- Integer-cent (`Long`) arithmetic with `BigDecimal` `HALF_UP` rounding eliminates floating-point rounding errors in proration math.
+
+---
+
+## ADR-035 — Saga Pattern for Cross-Service Billing Consistency
+
+**Date:** December 2026  
+**Status:** ✅ Accepted
+
+### Decision
+Coordinate cross-service billing transactions across `invoice-service`, `payment-service`, and `billing-service` using the **Saga pattern** instead of distributed 2PC transactions:
+- `invoice-service` orchestrates the billing cycle saga (persisting saga state in PostgreSQL `invoice.saga_instances`).
+- `payment-service` publishes `payment.succeeded` / `payment.failed` events to Kafka topic `payment-events`.
+- `billing-service` listens via `PaymentEventConsumer`:
+  - **Forward step (`payment.succeeded`):** transitions `TRIALING` / `PAST_DUE` → `ACTIVE`, resets `failed_payment_attempts`, and applies any scheduled downgrade.
+  - **Compensating action (`payment.failed`):** increments `failed_payment_attempts`, moves subscription to `PAST_DUE`, and auto-cancels (`CANCELED`) once `max-failed-payment-attempts` (3) is reached.
+
+### Reasoning
+- Each microservice owns its own PostgreSQL schema — ACID transactions cannot span services.
+- Sagas with idempotent events and compensating actions guarantee eventual consistency even when downstream steps fail or retry.
