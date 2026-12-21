@@ -14,12 +14,19 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
-    try {
-      const err = await response.json();
-      message = err.message || err.detail || message;
-    } catch {
-      const text = await response.text();
-      if (text) message = text;
+    const raw = await response.text().catch(() => '');
+    if (raw) {
+      try {
+        const err = JSON.parse(raw);
+        message = err.message || err.detail || message;
+      } catch {
+        // Non-JSON response (e.g., Nginx 502 HTML page while backend is still starting)
+        if (response.status === 502 || response.status === 503 || response.status === 504) {
+          message = 'Service is starting up — please wait a moment and try again.';
+        } else {
+          message = raw.replace(/<[^>]*>/g, ' ').trim().slice(0, 160) || message;
+        }
+      }
     }
     throw new Error(message);
   }
