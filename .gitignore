@@ -33,9 +33,11 @@ __pycache__/
 .venv/
 .pytest_cache/
 
-# Local private study notes (never commit)
+# Local private study notes & demo media (never commit)
 STUDY_GUIDE.md
 STUDY_GUIDE.pdf
+ledgerflow-demo.mp4
+demo-*.png
 
 # OS generated files
 .DS_Store

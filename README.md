@@ -12,6 +12,8 @@
 
 A **backend-first, event-driven multi-tenant billing engine** modeled on internal billing systems at Stripe Billing and Chargebee. It demonstrates production-style distributed systems patterns: **Netflix Eureka service discovery**, **Spring Cloud Gateway + LoadBalancer**, **orchestrated Saga consistency**, **idempotent invoicing & webhooks**, **atomic Redis usage metering**, **multi-tenant isolation**, and a **polished React 19 admin console**.
 
+![LedgerFlow Admin Dashboard](docs/dashboard.png)
+
 ---
 
 ## Quick Start (Single Command)
@@ -80,6 +82,18 @@ To stop everything cleanly:
 docker compose down          # stop containers, keep data
 docker compose down -v       # stop containers & reset all volumes
 ```
+
+---
+
+## Screenshots
+
+| Invoices & PDF Billing | Multi-Tenant Isolation (Acme View) |
+|---|---|
+| ![Invoices and billing](docs/invoices.png) | ![Tenant isolation view](docs/tenant-isolation.png) |
+
+| Eureka Service Discovery (All Services `UP`) | System Architecture Diagram |
+|---|---|
+| ![Eureka registry](docs/eureka.png) | ![LedgerFlow architecture](docs/architecture-diagram.png) |
 
 ---
 
